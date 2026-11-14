@@ -4,6 +4,59 @@ import type { MascotState } from "../types";
 
 export type MascotPoseVariant = MascotState | "happy_sip";
 
+export interface MascotCustomization {
+  preset: string;
+  bodyColor: string;
+  trimColor: string;
+  cupColor: string;
+  showCap: boolean;
+  showCup: boolean;
+}
+
+export const DEFAULT_MASCOT_CUSTOMIZATION: MascotCustomization = {
+  preset: "matcha",
+  bodyColor: "#b5ca4a",
+  trimColor: "#877295",
+  cupColor: "#bed252",
+  showCap: true,
+  showCup: true,
+};
+
+export const MASCOT_PRESETS: Array<{
+  id: string;
+  label: string;
+  bodyColor: string;
+  trimColor: string;
+  cupColor: string;
+}> = [
+  { id: "matcha", label: "Matcha", bodyColor: "#b5ca4a", trimColor: "#877295", cupColor: "#bed252" },
+  { id: "sakura", label: "Sakura", bodyColor: "#f29ab8", trimColor: "#7c3f63", cupColor: "#ffd1e0" },
+  { id: "ocean", label: "Ocean", bodyColor: "#48b6d6", trimColor: "#2e4875", cupColor: "#8de0f5" },
+  { id: "sunset", label: "Sunset", bodyColor: "#f39452", trimColor: "#6d3b68", cupColor: "#ffcf70" },
+  { id: "lavender", label: "Lavender", bodyColor: "#a792eb", trimColor: "#4d3c7a", cupColor: "#d5cbff" },
+  { id: "cyber", label: "Cyber", bodyColor: "#3ee8b5", trimColor: "#4f2e8f", cupColor: "#7dfce0" },
+];
+
+export function extractMascotCustomization(
+  settings?: Partial<{
+    mascot_preset: string;
+    mascot_body_color: string;
+    mascot_trim_color: string;
+    mascot_cup_color: string;
+    mascot_show_cap: boolean;
+    mascot_show_cup: boolean;
+  }>
+): MascotCustomization {
+  return {
+    preset: settings?.mascot_preset || DEFAULT_MASCOT_CUSTOMIZATION.preset,
+    bodyColor: settings?.mascot_body_color || DEFAULT_MASCOT_CUSTOMIZATION.bodyColor,
+    trimColor: settings?.mascot_trim_color || DEFAULT_MASCOT_CUSTOMIZATION.trimColor,
+    cupColor: settings?.mascot_cup_color || DEFAULT_MASCOT_CUSTOMIZATION.cupColor,
+    showCap: settings?.mascot_show_cap ?? DEFAULT_MASCOT_CUSTOMIZATION.showCap,
+    showCup: settings?.mascot_show_cup ?? DEFAULT_MASCOT_CUSTOMIZATION.showCup,
+  };
+}
+
 export interface MascotRigHandles {
   root: THREE.Group;
   floatGroup: THREE.Group;
@@ -53,6 +106,7 @@ export interface MascotRigHandles {
     clickImpulse: number;
     playfulOverride?: MascotPoseVariant | null;
   }) => void;
+  applyCustomization: (custom: Partial<MascotCustomization>) => void;
   dispose: () => void;
 }
 
@@ -92,6 +146,7 @@ function buildSculptedBodyGeometry(): THREE.BufferGeometry {
   const pos = geo.getAttribute("position") as THREE.BufferAttribute;
   const count = pos.count;
   const colors = new Float32Array(count * 3);
+  const colorMeta = new Float32Array(count * 4);
 
   const colBodyBase = new THREE.Color(0xb5ca4a);
   const colBodyTop = new THREE.Color(0xbed252);
@@ -201,9 +256,19 @@ function buildSculptedBodyGeometry(): THREE.BufferGeometry {
         0.38,
         1.0
       );
-      tmpColor.lerp(colCreaseAO, creaseBand * 0.62 * topSideBias);
+      const creaseWeight = creaseBand * 0.62 * topSideBias;
+      tmpColor.lerp(colCreaseAO, creaseWeight);
+
+      colorMeta[i * 4] = verticalGrad;
+      colorMeta[i * 4 + 1] = sColor;
+      colorMeta[i * 4 + 2] = centerFactor;
+      colorMeta[i * 4 + 3] = creaseWeight;
     } else {
       tmpColor.copy(tmpOuter);
+      colorMeta[i * 4] = verticalGrad;
+      colorMeta[i * 4 + 1] = 1.0;
+      colorMeta[i * 4 + 2] = 0.0;
+      colorMeta[i * 4 + 3] = 0.0;
     }
 
     colors[i * 3] = tmpColor.r;
@@ -212,8 +277,69 @@ function buildSculptedBodyGeometry(): THREE.BufferGeometry {
   }
 
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geo.userData.colorMeta = colorMeta;
   geo.computeVertexNormals();
   return geo;
+}
+
+function paintBodyGeometryColors(
+  geo: THREE.BufferGeometry,
+  bodyColorHex: string
+): void {
+  const colorAttr = geo.getAttribute("color") as THREE.BufferAttribute | undefined;
+  const meta = geo.userData.colorMeta as Float32Array | undefined;
+  if (!colorAttr || !meta) return;
+
+  const isDefaultMatcha = bodyColorHex.trim().toLowerCase() === "#b5ca4a";
+  const colBodyBase = new THREE.Color(isDefaultMatcha ? 0xb5ca4a : bodyColorHex);
+  const colBodyTop = isDefaultMatcha
+    ? new THREE.Color(0xbed252)
+    : colBodyBase.clone().offsetHSL(0, 0.02, 0.045);
+  const colBodyBottom = isDefaultMatcha
+    ? new THREE.Color(0x96aa36)
+    : colBodyBase.clone().offsetHSL(0, 0, -0.09);
+  const colCreaseAO = isDefaultMatcha
+    ? new THREE.Color(0x8e9f3f)
+    : colBodyBase.clone().offsetHSL(0, -0.04, -0.11);
+  const colInnerFace = isDefaultMatcha
+    ? new THREE.Color(0xdbe392)
+    : colBodyBase.clone().lerp(new THREE.Color(0xfdfcf5), 0.42);
+  const colInnerCenter = isDefaultMatcha
+    ? new THREE.Color(0xe1e99b)
+    : colBodyBase.clone().lerp(new THREE.Color(0xffffff), 0.5);
+
+  const colors = colorAttr.array as Float32Array;
+  const tmpOuter = new THREE.Color();
+  const tmpInner = new THREE.Color();
+  const tmpColor = new THREE.Color();
+
+  for (let i = 0; i < colorAttr.count; i++) {
+    const verticalGrad = meta[i * 4];
+    const sColor = meta[i * 4 + 1];
+    const centerFactor = meta[i * 4 + 2];
+    const creaseAO = meta[i * 4 + 3];
+
+    if (verticalGrad > 0.48) {
+      tmpOuter.lerpColors(colBodyBase, colBodyTop, (verticalGrad - 0.48) / 0.52);
+    } else {
+      tmpOuter.lerpColors(colBodyBottom, colBodyBase, verticalGrad / 0.48);
+    }
+
+    if (sColor < 1.0) {
+      tmpInner.lerpColors(colInnerFace, colInnerCenter, centerFactor * 0.45);
+      tmpColor.lerpColors(tmpInner, tmpOuter, sColor);
+      if (creaseAO > 0) {
+        tmpColor.lerp(colCreaseAO, creaseAO);
+      }
+    } else {
+      tmpColor.copy(tmpOuter);
+    }
+
+    colors[i * 3] = tmpColor.r;
+    colors[i * 3 + 1] = tmpColor.g;
+    colors[i * 3 + 2] = tmpColor.b;
+  }
+  colorAttr.needsUpdate = true;
 }
 
 /**
@@ -704,6 +830,12 @@ function buildBaseballCap(materials: {
   brimEdgeMesh.castShadow = true;
   capGroup.add(brimEdgeMesh);
 
+  capGroup.userData.capMats = {
+    domeMat: doubleSidedLime,
+    brimMat,
+    pocketMat,
+  };
+
   return capGroup;
 }
 
@@ -1006,9 +1138,11 @@ export function createMascotRig(): MascotRigHandles {
   const rightArmHoldGroup = new THREE.Group();
   floatGroup.add(rightArmHoldGroup);
 
+  const cupBodyMat = limeMat.clone();
+  const cupBrightMat = limeBrightMat.clone();
   const cupGroup = buildDrinkCupProp({
-    limeMat,
-    limeBrightMat,
+    limeMat: cupBodyMat,
+    limeBrightMat: cupBrightMat,
     purpleTrimMat,
   });
   cupGroup.position.set(-0.76, -0.12, 0.8);
@@ -1567,6 +1701,102 @@ export function createMascotRig(): MascotRigHandles {
     });
   };
 
+  const currentCustomization: MascotCustomization = { ...DEFAULT_MASCOT_CUSTOMIZATION };
+
+  const applyCustomization = (patch: Partial<MascotCustomization>) => {
+    Object.assign(currentCustomization, patch);
+
+    try {
+      const bodyBase = new THREE.Color(currentCustomization.bodyColor);
+      const isDefaultBody =
+        currentCustomization.bodyColor.trim().toLowerCase() === "#b5ca4a";
+
+      paintBodyGeometryColors(bodyGeo, currentCustomization.bodyColor);
+
+      limeMat.color.copy(bodyBase);
+      limeMat.sheenColor.copy(bodyBase).lerp(new THREE.Color(0xffffff), 0.55);
+
+      const brightColor = isDefaultBody
+        ? new THREE.Color(0xbed252)
+        : bodyBase.clone().offsetHSL(0, 0.02, 0.05);
+      limeBrightMat.color.copy(brightColor);
+      limeBrightMat.sheenColor.copy(brightColor).lerp(new THREE.Color(0xffffff), 0.55);
+
+      freckleMat.color.copy(
+        isDefaultBody
+          ? new THREE.Color(0x8ea03e)
+          : bodyBase.clone().offsetHSL(0, 0.02, -0.14)
+      );
+
+      const capMats = capGroup.userData.capMats as
+        | {
+            domeMat: THREE.MeshPhysicalMaterial;
+            brimMat: THREE.MeshPhysicalMaterial;
+            pocketMat: THREE.MeshBasicMaterial;
+          }
+        | undefined;
+      if (capMats) {
+        capMats.domeMat.color.copy(bodyBase);
+        capMats.domeMat.sheenColor.copy(limeMat.sheenColor);
+        capMats.brimMat.color.copy(brightColor);
+        capMats.brimMat.sheenColor.copy(limeBrightMat.sheenColor);
+        capMats.pocketMat.color.copy(
+          isDefaultBody
+            ? new THREE.Color(0x485622)
+            : bodyBase.clone().offsetHSL(0, -0.06, -0.28)
+        );
+      }
+      capInnerMat.color.copy(
+        isDefaultBody
+          ? new THREE.Color(0x485622)
+          : bodyBase.clone().offsetHSL(0, -0.06, -0.28)
+      );
+    } catch {
+      // Ignore malformed interim hex strings while typing
+    }
+
+    try {
+      const trimCol = new THREE.Color(currentCustomization.trimColor);
+      const isDefaultTrim =
+        currentCustomization.trimColor.trim().toLowerCase() === "#877295";
+      purpleTrimMat.color.copy(trimCol);
+      purpleTrimMat.sheenColor.copy(trimCol).lerp(new THREE.Color(0xffffff), 0.52);
+
+      if (isDefaultTrim) {
+        plumFeatureMat.color.setHex(0x6b5878);
+      } else {
+        const hsl = { h: 0, s: 0, l: 0 };
+        trimCol.getHSL(hsl);
+        plumFeatureMat.color.setHSL(hsl.h, Math.min(1, hsl.s * 0.9), Math.min(0.32, Math.max(0.14, hsl.l - 0.12)));
+      }
+      plumFeatureMat.sheenColor
+        .copy(plumFeatureMat.color)
+        .lerp(new THREE.Color(0xffffff), 0.45);
+    } catch {
+      // Ignore malformed interim hex strings
+    }
+
+    try {
+      const cupCol = new THREE.Color(currentCustomization.cupColor);
+      const isDefaultCombo =
+        currentCustomization.cupColor.trim().toLowerCase() === "#bed252" &&
+        currentCustomization.bodyColor.trim().toLowerCase() === "#b5ca4a";
+      cupBodyMat.color.copy(isDefaultCombo ? new THREE.Color(0xb5ca4a) : cupCol);
+      cupBodyMat.sheenColor.copy(cupBodyMat.color).lerp(new THREE.Color(0xffffff), 0.5);
+      cupBrightMat.color.copy(
+        isDefaultCombo
+          ? new THREE.Color(0xbed252)
+          : cupCol.clone().lerp(new THREE.Color(0xffffff), 0.16)
+      );
+      cupBrightMat.sheenColor.copy(cupBrightMat.color).lerp(new THREE.Color(0xffffff), 0.55);
+    } catch {
+      // Ignore malformed interim hex strings
+    }
+
+    capGroup.visible = currentCustomization.showCap;
+    cupGroup.visible = currentCustomization.showCup;
+  };
+
   const dispose = () => {
     root.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
@@ -1612,6 +1842,7 @@ export function createMascotRig(): MascotRigHandles {
     },
     setPoseSnapshot,
     updateAnimation,
+    applyCustomization,
     dispose,
   };
 }

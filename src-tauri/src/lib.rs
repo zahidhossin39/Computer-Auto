@@ -1,4 +1,5 @@
 pub mod engine;
+pub mod overlay;
 
 use engine::{
     check_update_impl, install_update_impl, list_models_impl, load_and_sync_settings,
@@ -19,6 +20,14 @@ pub struct AppState {
 }
 
 fn emit_bridge(app: &AppHandle, payload: Value) {
+    if payload.get("event").and_then(|v| v.as_str()) == Some("state") {
+        if matches!(
+            payload.get("state").and_then(|v| v.as_str()),
+            Some("listening" | "processing" | "executing" | "guardrail")
+        ) {
+            overlay::ensure_topmost(app);
+        }
+    }
     let _ = app.emit("bridge-event", payload);
 }
 
@@ -269,6 +278,18 @@ fn save_settings(
         }),
     );
 
+    if let Some(enabled) = settings.get("overlay_enabled").and_then(|v| v.as_bool()) {
+        if enabled {
+            let _ = overlay::show_overlay(&app);
+        } else {
+            let _ = overlay::hide_overlay(&app);
+        }
+    }
+    if let Some(scale) = settings.get("mascot_scale").and_then(|v| v.as_str()) {
+        let _ = overlay::apply_scale(&app, scale);
+    }
+    let _ = app.emit("mascot://customization", updated_json.clone());
+
     Ok(updated_json)
 }
 
@@ -496,6 +517,86 @@ fn close_win(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn toggle_overlay_inner(app: &AppHandle) -> Result<bool, String> {
+    let visible = overlay::toggle_overlay(app)?;
+    let patch = json!({ "overlay_enabled": visible });
+    let state = app.state::<AppState>();
+    let updated_json = {
+        let mut s = state.settings.lock().map_err(|_| "Settings lock error")?;
+        save_settings_to_disk(&patch, &mut s)?;
+        s.to_frontend_json()
+    };
+    if let Ok(guard) = state.bridge.lock() {
+        if let Some(ref bridge) = *guard {
+            let _ = bridge.send_cmd(json!({ "cmd": "save_settings", "settings": patch }));
+        }
+    }
+    emit_bridge(
+        app,
+        json!({
+            "event": "settings",
+            "data": updated_json.clone()
+        }),
+    );
+    let _ = app.emit("mascot://customization", updated_json);
+    Ok(visible)
+}
+
+#[tauri::command]
+fn show_overlay(app: AppHandle) -> Result<(), String> {
+    overlay::show_overlay(&app)
+}
+
+#[tauri::command]
+fn hide_overlay(app: AppHandle) -> Result<(), String> {
+    overlay::hide_overlay(&app)
+}
+
+#[tauri::command]
+fn toggle_overlay(app: AppHandle) -> Result<bool, String> {
+    toggle_overlay_inner(&app)
+}
+
+#[tauri::command]
+fn set_overlay_size(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scale: String,
+) -> Result<(), String> {
+    let clean = match scale.trim().to_ascii_lowercase().as_str() {
+        "mini" => "mini",
+        "standard" => "standard",
+        _ => "compact",
+    };
+    let patch = json!({ "mascot_scale": clean });
+    let updated_json = {
+        let mut s = state.settings.lock().map_err(|_| "Settings lock error")?;
+        save_settings_to_disk(&patch, &mut s)?;
+        s.to_frontend_json()
+    };
+    if let Ok(guard) = state.bridge.lock() {
+        if let Some(ref bridge) = *guard {
+            let _ = bridge.send_cmd(json!({ "cmd": "save_settings", "settings": patch }));
+        }
+    }
+    overlay::apply_scale(&app, clean)?;
+    emit_bridge(
+        &app,
+        json!({
+            "event": "settings",
+            "data": updated_json.clone()
+        }),
+    );
+    let _ = app.emit("mascot://customization", updated_json);
+    Ok(())
+}
+
+#[tauri::command]
+fn open_main_window(app: AppHandle) -> Result<(), String> {
+    show_and_focus_main(&app);
+    Ok(())
+}
+
 fn show_and_focus_main(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
@@ -505,11 +606,12 @@ fn show_and_focus_main(app: &AppHandle) {
 }
 
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let show_item = MenuItem::with_id(app, "tray_show", "Show / Hide", true, None::<&str>)?;
+    let show_item = MenuItem::with_id(app, "tray_show", "Show / Hide Studio", true, None::<&str>)?;
+    let overlay_item = MenuItem::with_id(app, "tray_overlay", "Toggle Floating Mochi", true, None::<&str>)?;
     let mic_item = MenuItem::with_id(app, "tray_mic", "Toggle Mic", true, None::<&str>)?;
     let panic_item = MenuItem::with_id(app, "tray_panic", "Panic Stop", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "tray_quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show_item, &mic_item, &panic_item, &quit_item])?;
+    let menu = Menu::with_items(app, &[&show_item, &overlay_item, &mic_item, &panic_item, &quit_item])?;
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
@@ -524,6 +626,9 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                         show_and_focus_main(app);
                     }
                 }
+            }
+            "tray_overlay" => {
+                let _ = toggle_overlay_inner(app);
             }
             "tray_mic" => {
                 let state = app.state::<AppState>();
@@ -586,6 +691,11 @@ pub fn run() {
                 };
             }
 
+            let _ = overlay::create_overlay(
+                &handle,
+                settings_snapshot.overlay_enabled,
+                &settings_snapshot.mascot_scale,
+            );
             show_and_focus_main(&handle);
             Ok(())
         })
@@ -614,6 +724,11 @@ pub fn run() {
             set_compact_mode,
             minimize_win,
             close_win,
+            show_overlay,
+            hide_overlay,
+            toggle_overlay,
+            set_overlay_size,
+            open_main_window,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Computer-Auto Tauri application");

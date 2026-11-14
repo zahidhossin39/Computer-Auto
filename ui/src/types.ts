@@ -38,6 +38,14 @@ export interface AppSettings {
   max_vision_steps: number;
   use_jev: boolean;
   always_on_top?: boolean;
+  mascot_preset?: string;
+  mascot_body_color?: string;
+  mascot_trim_color?: string;
+  mascot_cup_color?: string;
+  mascot_show_cap?: boolean;
+  mascot_show_cup?: boolean;
+  mascot_scale?: "mini" | "compact" | "standard";
+  overlay_enabled?: boolean;
   has_api_key: boolean;
   masked_key?: string;
   has_local_model: boolean;

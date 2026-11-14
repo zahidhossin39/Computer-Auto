@@ -136,6 +136,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   max_vision_steps: 8,
   use_jev: true,
   always_on_top: false,
+  mascot_preset: "matcha",
+  mascot_body_color: "#b5ca4a",
+  mascot_trim_color: "#877295",
+  mascot_cup_color: "#bed252",
+  mascot_show_cap: true,
+  mascot_show_cup: true,
+  mascot_scale: "compact",
+  overlay_enabled: true,
   has_api_key: true,
   masked_key: "sk-or-v1-••••••demo",
   has_local_model: false,
@@ -478,6 +486,39 @@ export async function minimizeWin(): Promise<void> {
 export async function closeWin(): Promise<void> {
   if (isTauriEnv()) {
     await invoke("close_win");
+  }
+}
+
+export async function showOverlay(): Promise<void> {
+  if (isTauriEnv()) {
+    await invoke("show_overlay");
+  }
+}
+
+export async function hideOverlay(): Promise<void> {
+  if (isTauriEnv()) {
+    await invoke("hide_overlay");
+  }
+}
+
+export async function toggleOverlay(): Promise<boolean> {
+  if (isTauriEnv()) {
+    return invoke<boolean>("toggle_overlay");
+  }
+  return false;
+}
+
+export async function setOverlaySize(
+  scale: "mini" | "compact" | "standard"
+): Promise<void> {
+  if (isTauriEnv()) {
+    await invoke("set_overlay_size", { scale });
+  }
+}
+
+export async function openMainWindow(): Promise<void> {
+  if (isTauriEnv()) {
+    await invoke("open_main_window");
   }
 }
 

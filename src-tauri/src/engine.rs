@@ -41,6 +41,14 @@ pub struct AppSettings {
     pub max_vision_steps: u32,
     pub use_jev: bool,
     pub minimize_to_tray: bool,
+    pub mascot_preset: String,
+    pub mascot_body_color: String,
+    pub mascot_trim_color: String,
+    pub mascot_cup_color: String,
+    pub mascot_show_cap: bool,
+    pub mascot_show_cup: bool,
+    pub mascot_scale: String,
+    pub overlay_enabled: bool,
 }
 
 impl Default for AppSettings {
@@ -55,6 +63,14 @@ impl Default for AppSettings {
             max_vision_steps: 8,
             use_jev: true,
             minimize_to_tray: false,
+            mascot_preset: "matcha".to_string(),
+            mascot_body_color: "#b5ca4a".to_string(),
+            mascot_trim_color: "#877295".to_string(),
+            mascot_cup_color: "#bed252".to_string(),
+            mascot_show_cap: true,
+            mascot_show_cup: true,
+            mascot_scale: "compact".to_string(),
+            overlay_enabled: true,
         }
     }
 }
@@ -97,6 +113,14 @@ impl AppSettings {
             "max_vision_steps": self.max_vision_steps,
             "use_jev": self.use_jev,
             "minimize_to_tray": self.minimize_to_tray,
+            "mascot_preset": self.mascot_preset,
+            "mascot_body_color": self.mascot_body_color,
+            "mascot_trim_color": self.mascot_trim_color,
+            "mascot_cup_color": self.mascot_cup_color,
+            "mascot_show_cap": self.mascot_show_cap,
+            "mascot_show_cup": self.mascot_show_cup,
+            "mascot_scale": self.mascot_scale,
+            "overlay_enabled": self.overlay_enabled,
             "has_api_key": !key.is_empty(),
             "masked_key": mask_api_key(key),
             "has_local_model": has_local_model,
@@ -289,6 +313,14 @@ fn write_settings_file(path: &Path, settings: &AppSettings) -> Result<(), String
     base_obj.insert("max_vision_steps".into(), json!(settings.max_vision_steps));
     base_obj.insert("use_jev".into(), json!(settings.use_jev));
     base_obj.insert("minimize_to_tray".into(), json!(settings.minimize_to_tray));
+    base_obj.insert("mascot_preset".into(), json!(settings.mascot_preset));
+    base_obj.insert("mascot_body_color".into(), json!(settings.mascot_body_color));
+    base_obj.insert("mascot_trim_color".into(), json!(settings.mascot_trim_color));
+    base_obj.insert("mascot_cup_color".into(), json!(settings.mascot_cup_color));
+    base_obj.insert("mascot_show_cap".into(), json!(settings.mascot_show_cap));
+    base_obj.insert("mascot_show_cup".into(), json!(settings.mascot_show_cup));
+    base_obj.insert("mascot_scale".into(), json!(settings.mascot_scale));
+    base_obj.insert("overlay_enabled".into(), json!(settings.overlay_enabled));
 
     let serialized =
         serde_json::to_string_pretty(&base_obj).map_err(|e| format!("Serialize error: {e}"))?;
@@ -345,6 +377,32 @@ pub fn apply_settings_patch(patch: &Value, current: &mut AppSettings) {
         }
         if let Some(v) = obj.get("minimize_to_tray").and_then(|v| v.as_bool()) {
             current.minimize_to_tray = v;
+        }
+        if let Some(v) = obj.get("mascot_preset").and_then(|v| v.as_str()) {
+            current.mascot_preset = v.to_string();
+        }
+        if let Some(v) = obj.get("mascot_body_color").and_then(|v| v.as_str()) {
+            current.mascot_body_color = v.to_string();
+        }
+        if let Some(v) = obj.get("mascot_trim_color").and_then(|v| v.as_str()) {
+            current.mascot_trim_color = v.to_string();
+        }
+        if let Some(v) = obj.get("mascot_cup_color").and_then(|v| v.as_str()) {
+            current.mascot_cup_color = v.to_string();
+        }
+        if let Some(v) = obj.get("mascot_show_cap").and_then(|v| v.as_bool()) {
+            current.mascot_show_cap = v;
+        }
+        if let Some(v) = obj.get("mascot_show_cup").and_then(|v| v.as_bool()) {
+            current.mascot_show_cup = v;
+        }
+        if let Some(v) = obj.get("mascot_scale").and_then(|v| v.as_str()) {
+            if matches!(v, "mini" | "compact" | "standard") {
+                current.mascot_scale = v.to_string();
+            }
+        }
+        if let Some(v) = obj.get("overlay_enabled").and_then(|v| v.as_bool()) {
+            current.overlay_enabled = v;
         }
     }
     current.migrate();

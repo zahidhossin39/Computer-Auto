@@ -4,8 +4,11 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import type { MascotState } from "../types";
 import {
   createMascotRig,
+  DEFAULT_MASCOT_CUSTOMIZATION,
   setupMascotStudioLighting,
+  type MascotCustomization,
   type MascotPoseVariant,
+  type MascotRigHandles,
 } from "./mascotRig";
 
 interface RobotMascot3DProps {
@@ -13,6 +16,8 @@ interface RobotMascot3DProps {
   audioLevel: number;
   theme?: "dark" | "light";
   compact?: boolean;
+  mini?: boolean;
+  customization?: Partial<MascotCustomization>;
   onClick?: () => void;
 }
 
@@ -27,8 +32,10 @@ const SvgFallbackMascot: React.FC<{
   state: MascotState;
   audioLevel: number;
   compact?: boolean;
+  customization?: Partial<MascotCustomization>;
   onClick?: () => void;
-}> = ({ state, audioLevel, compact, onClick }) => {
+}> = ({ state, audioLevel, compact, customization, onClick }) => {
+  const custom = { ...DEFAULT_MASCOT_CUSTOMIZATION, ...customization };
   const scale = 1 + (state === "listening" ? audioLevel * 0.06 : 0);
   const isSipping = state === "processing";
 
@@ -43,21 +50,20 @@ const SvgFallbackMascot: React.FC<{
         viewBox="0 0 220 220"
         className="animate-float drop-shadow-xl transition-transform duration-300 group-hover:scale-105"
         style={{
-          width: compact ? 104 : 186,
-          height: compact ? 104 : 186,
+          width: compact ? "86%" : 186,
+          height: compact ? "86%" : 186,
           transform: `scale(${scale})`,
         }}
       >
         <defs>
           <radialGradient id="mochiBodyGrad" cx="46%" cy="34%" r="62%">
-            <stop offset="0%" stopColor="#C9DC5E" />
-            <stop offset="68%" stopColor="#B8CB4E" />
-            <stop offset="100%" stopColor="#9EB13E" />
+            <stop offset="0%" stopColor={custom.bodyColor} />
+            <stop offset="100%" stopColor={custom.bodyColor} />
           </radialGradient>
           <radialGradient id="mochiFaceGrad" cx="50%" cy="48%" r="58%">
-            <stop offset="0%" stopColor="#E4EC9E" />
-            <stop offset="82%" stopColor="#DCE494" />
-            <stop offset="100%" stopColor="#9BA94E" />
+            <stop offset="0%" stopColor="#EEF2C4" stopOpacity="0.92" />
+            <stop offset="82%" stopColor={custom.bodyColor} stopOpacity="0.62" />
+            <stop offset="100%" stopColor={custom.bodyColor} />
           </radialGradient>
           <radialGradient id="mochiFloorShadow" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#7A5A9E" stopOpacity="0.45" />
@@ -76,7 +82,7 @@ const SvgFallbackMascot: React.FC<{
           rx="14"
           ry="28"
           transform="rotate(-8 172 126)"
-          fill="#B2C549"
+          fill={custom.bodyColor}
         />
 
         {/* Seamless Pear-Egg Mochi Body */}
@@ -86,34 +92,36 @@ const SvgFallbackMascot: React.FC<{
         />
 
         {/* Sideways 6-Panel Baseball Cap */}
-        <g transform="translate(114, 42) rotate(10)">
-          {/* Cap Dome */}
-          <path
-            d="M -32 6 C -32 -18 32 -18 32 6 Z"
-            fill="#C0D354"
-            stroke="#8B7798"
-            strokeWidth="3.2"
-            strokeLinejoin="round"
-          />
-          {/* Meridian Seams */}
-          <path
-            d="M 0 -14 C -8 -6 -12 0 -14 6 M 0 -14 C 8 -6 12 0 14 6"
-            fill="none"
-            stroke="#8B7798"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          />
-          {/* Top Lime Button (Squatchee) */}
-          <ellipse cx="0" cy="-15" rx="4.2" ry="2.6" fill="#C8DC5E" />
-          {/* Flipped-up Curved Duckbill Brim */}
-          <path
-            d="M -34 4 C -46 -12 -18 -24 4 -2 C -10 4 -24 5 -34 4 Z"
-            fill="#B8CB4E"
-            stroke="#8B7798"
-            strokeWidth="3.4"
-            strokeLinejoin="round"
-          />
-        </g>
+        {custom.showCap && (
+          <g transform="translate(114, 42) rotate(10)">
+            {/* Cap Dome */}
+            <path
+              d="M -32 6 C -32 -18 32 -18 32 6 Z"
+              fill={custom.bodyColor}
+              stroke={custom.trimColor}
+              strokeWidth="3.2"
+              strokeLinejoin="round"
+            />
+            {/* Meridian Seams */}
+            <path
+              d="M 0 -14 C -8 -6 -12 0 -14 6 M 0 -14 C 8 -6 12 0 14 6"
+              fill="none"
+              stroke={custom.trimColor}
+              strokeWidth="2.6"
+              strokeLinecap="round"
+            />
+            {/* Top Button (Squatchee) */}
+            <ellipse cx="0" cy="-15" rx="4.2" ry="2.6" fill={custom.bodyColor} />
+            {/* Flipped-up Curved Duckbill Brim */}
+            <path
+              d="M -34 4 C -46 -12 -18 -24 4 -2 C -10 4 -24 5 -34 4 Z"
+              fill={custom.bodyColor}
+              stroke={custom.trimColor}
+              strokeWidth="3.4"
+              strokeLinejoin="round"
+            />
+          </g>
+        )}
 
         {/* Recessed Stadium Face Window */}
         <rect
@@ -177,39 +185,41 @@ const SvgFallbackMascot: React.FC<{
         </g>
 
         {/* Drink Cup + Two-Tone Straw + Right Arm */}
-        <g
-          transform={
-            isSipping
-              ? "translate(18, -14) rotate(12 72 124)"
-              : "translate(0, 0)"
-          }
-        >
-          {/* Two-Tone Bent Straw */}
-          <path
-            d="M 59 110 L 59 92 L 72 80"
-            fill="none"
-            stroke="#8B7798"
-            strokeWidth="6.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M 61 110 L 61 93 L 73 81"
-            fill="none"
-            stroke="#C4D758"
-            strokeWidth="4.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {/* Tapered Cup Body */}
-          <polygon points="44,114 78,114 73,154 49,154" fill="#B8CB4E" />
-          {/* Purple Collar Ring */}
-          <rect x="41" y="112" width="40" height="5.5" rx="2.8" fill="#8B7798" />
-          {/* Lime Cup Lid */}
-          <rect x="42" y="106" width="38" height="6.5" rx="3.2" fill="#C4D758" />
-          {/* Right Arm Paw Cradling Cup */}
-          <ellipse cx="47" cy="134" rx="14" ry="12" fill="#C0D354" />
-        </g>
+        {custom.showCup && (
+          <g
+            transform={
+              isSipping
+                ? "translate(18, -14) rotate(12 72 124)"
+                : "translate(0, 0)"
+            }
+          >
+            {/* Two-Tone Bent Straw */}
+            <path
+              d="M 59 110 L 59 92 L 72 80"
+              fill="none"
+              stroke={custom.trimColor}
+              strokeWidth="6.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 61 110 L 61 93 L 73 81"
+              fill="none"
+              stroke={custom.cupColor}
+              strokeWidth="4.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {/* Tapered Cup Body */}
+            <polygon points="44,114 78,114 73,154 49,154" fill={custom.cupColor} />
+            {/* Collar Ring */}
+            <rect x="41" y="112" width="40" height="5.5" rx="2.8" fill={custom.trimColor} />
+            {/* Cup Lid */}
+            <rect x="42" y="106" width="38" height="6.5" rx="3.2" fill={custom.cupColor} />
+            {/* Right Arm Paw Cradling Cup */}
+            <ellipse cx="47" cy="134" rx="14" ry="12" fill={custom.bodyColor} />
+          </g>
+        )}
 
         {/* Bounce Motion Lines on Executing */}
         {state === "executing" && (
@@ -228,14 +238,21 @@ export const RobotMascot3D: React.FC<RobotMascot3DProps> = ({
   audioLevel,
   theme = "dark",
   compact = false,
+  mini = false,
+  customization,
   onClick,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const rigRef = useRef<MascotRigHandles | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
 
   const stateRef = useRef<MascotState>(state);
   const audioRef = useRef<number>(audioLevel);
   const themeRef = useRef<"dark" | "light">(theme);
+  const miniRef = useRef<boolean>(mini);
+  const customizationRef = useRef<Partial<MascotCustomization> | undefined>(
+    customization
+  );
   const onClickRef = useRef<(() => void) | undefined>(onClick);
   const clickImpulseRef = useRef<number>(0);
   const clickCycleIdxRef = useRef<number>(0);
@@ -284,8 +301,13 @@ export const RobotMascot3D: React.FC<RobotMascot3DProps> = ({
       0.1,
       50
     );
-    camera.position.set(0, 0.36, 5.45);
-    camera.lookAt(0, 0.06, 0);
+    if (miniRef.current) {
+      camera.position.set(0, 0.2, 4.05);
+      camera.lookAt(0, 0.08, 0);
+    } else {
+      camera.position.set(0, 0.36, 5.45);
+      camera.lookAt(0, 0.06, 0);
+    }
 
     const { pmremGenerator, envTarget, rimLight } = setupMascotStudioLighting(
       scene,
@@ -294,6 +316,13 @@ export const RobotMascot3D: React.FC<RobotMascot3DProps> = ({
     );
 
     const rig = createMascotRig();
+    rigRef.current = rig;
+    if (miniRef.current) {
+      rig.floorShadowMesh.visible = false;
+    }
+    if (customizationRef.current) {
+      rig.applyCustomization(customizationRef.current);
+    }
     scene.add(rig.root);
 
     // Mouse pointer tracking
@@ -394,9 +423,25 @@ export const RobotMascot3D: React.FC<RobotMascot3DProps> = ({
       }
       envTarget.dispose();
       pmremGenerator.dispose();
+      rigRef.current = null;
       rig.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    customizationRef.current = customization;
+    if (customization && rigRef.current) {
+      rigRef.current.applyCustomization(customization);
+    }
+  }, [
+    customization,
+    customization?.preset,
+    customization?.bodyColor,
+    customization?.trimColor,
+    customization?.cupColor,
+    customization?.showCap,
+    customization?.showCup,
+  ]);
 
   if (webglFailed) {
     return (
@@ -404,6 +449,7 @@ export const RobotMascot3D: React.FC<RobotMascot3DProps> = ({
         state={state}
         audioLevel={audioLevel}
         compact={compact}
+        customization={customization}
         onClick={onClick}
       />
     );

@@ -170,6 +170,14 @@ class AppConfig:
     theme: str = "dark"
     minimize_to_tray: bool = False
     max_vision_steps: int = 8
+    mascot_preset: str = "matcha"
+    mascot_body_color: str = "#b5ca4a"
+    mascot_trim_color: str = "#877295"
+    mascot_cup_color: str = "#bed252"
+    mascot_show_cap: bool = True
+    mascot_show_cup: bool = True
+    mascot_scale: str = "compact"
+    overlay_enabled: bool = True
 
 
 def load_intents(config_path: Optional[Path] = None) -> List[Intent]:
@@ -374,6 +382,22 @@ def load_config() -> AppConfig:
         config.theme = str(settings["theme"])
     if "minimize_to_tray" in settings:
         config.minimize_to_tray = bool(settings["minimize_to_tray"])
+    if settings.get("mascot_preset"):
+        config.mascot_preset = str(settings["mascot_preset"]).strip()
+    if settings.get("mascot_body_color"):
+        config.mascot_body_color = str(settings["mascot_body_color"]).strip()
+    if settings.get("mascot_trim_color"):
+        config.mascot_trim_color = str(settings["mascot_trim_color"]).strip()
+    if settings.get("mascot_cup_color"):
+        config.mascot_cup_color = str(settings["mascot_cup_color"]).strip()
+    if "mascot_show_cap" in settings:
+        config.mascot_show_cap = bool(settings["mascot_show_cap"])
+    if "mascot_show_cup" in settings:
+        config.mascot_show_cup = bool(settings["mascot_show_cup"])
+    if settings.get("mascot_scale") in ("mini", "compact", "standard"):
+        config.mascot_scale = str(settings["mascot_scale"])
+    if "overlay_enabled" in settings:
+        config.overlay_enabled = bool(settings["overlay_enabled"])
     raw_steps = settings.get("max_vision_steps")
     if raw_steps is not None:
         try:

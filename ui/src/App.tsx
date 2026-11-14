@@ -5,6 +5,8 @@ import { StudioView } from "./components/StudioView";
 import { CommandsView } from "./components/CommandsView";
 import { SettingsView } from "./components/SettingsView";
 import { RobotMascot3D } from "./components/RobotMascot3D";
+import { FloatingOverlay } from "./components/FloatingOverlay";
+import { extractMascotCustomization } from "./components/mascotRig";
 import {
   approveLearned,
   cancelDownload,
@@ -65,6 +67,13 @@ function inferTier(line: string, kind: LogKind): ActivityEntry["tier"] {
 }
 
 export function App() {
+  const isOverlayView =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("view") === "overlay";
+  if (isOverlayView) {
+    return <FloatingOverlay />;
+  }
+
   const [activeTab, setActiveTab] = useState<NavTab>("studio");
   const [mascotState, setMascotState] = useState<MascotState>("ready");
   const [statusText, setStatusText] = useState(
@@ -88,6 +97,14 @@ export function App() {
     theme: "dark",
     max_vision_steps: 8,
     use_jev: true,
+    mascot_preset: "matcha",
+    mascot_body_color: "#b5ca4a",
+    mascot_trim_color: "#877295",
+    mascot_cup_color: "#bed252",
+    mascot_show_cap: true,
+    mascot_show_cup: true,
+    mascot_scale: "compact",
+    overlay_enabled: true,
     has_api_key: false,
     has_local_model: false,
     app_version: "2.5.1",
@@ -330,6 +347,7 @@ export function App() {
               audioLevel={audioLevel}
               theme={theme}
               compact
+              customization={extractMascotCustomization(settings)}
               onClick={() => void toggleMic()}
             />
           </div>
@@ -421,6 +439,7 @@ export function App() {
               audioLevel={audioLevel}
               continuous={continuous}
               theme={theme}
+              customization={extractMascotCustomization(settings)}
               activities={activities}
               queue={queue}
               onToggleMic={() => void toggleMic()}
@@ -450,6 +469,7 @@ export function App() {
               learnedCommands={learnedCommands}
               mcpConfig={mcpConfig}
               onSaveSettings={async (next) => {
+                setSettings((prev) => ({ ...prev, ...next }));
                 await saveSettings(next);
                 if (typeof next.always_on_top === "boolean") {
                   setPinned(next.always_on_top);

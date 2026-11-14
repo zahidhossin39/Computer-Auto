@@ -9,8 +9,10 @@ import {
   KeyRound,
   Loader2,
   Mic,
+  Palette,
   PlugZap,
   RefreshCw,
+  RotateCcw,
   Search,
   Sparkles,
   Volume2,
@@ -18,6 +20,11 @@ import {
 } from "lucide-react";
 import { listModels, testConnection } from "../lib/bridge";
 import { McpCard } from "./McpCard";
+import { RobotMascot3D } from "./RobotMascot3D";
+import {
+  DEFAULT_MASCOT_CUSTOMIZATION,
+  MASCOT_PRESETS,
+} from "./mascotRig";
 import type {
   AppSettings,
   ConnectionTestResult,
@@ -695,6 +702,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
   const [alwaysOnTop, setAlwaysOnTop] = useState(Boolean(settings.always_on_top));
   const [useJev, setUseJev] = useState(settings.use_jev ?? true);
+  const [mascotPreset, setMascotPreset] = useState(
+    settings.mascot_preset || DEFAULT_MASCOT_CUSTOMIZATION.preset
+  );
+  const [mascotBodyColor, setMascotBodyColor] = useState(
+    settings.mascot_body_color || DEFAULT_MASCOT_CUSTOMIZATION.bodyColor
+  );
+  const [mascotTrimColor, setMascotTrimColor] = useState(
+    settings.mascot_trim_color || DEFAULT_MASCOT_CUSTOMIZATION.trimColor
+  );
+  const [mascotCupColor, setMascotCupColor] = useState(
+    settings.mascot_cup_color || DEFAULT_MASCOT_CUSTOMIZATION.cupColor
+  );
+  const [mascotShowCap, setMascotShowCap] = useState(
+    settings.mascot_show_cap ?? DEFAULT_MASCOT_CUSTOMIZATION.showCap
+  );
+  const [mascotShowCup, setMascotShowCup] = useState(
+    settings.mascot_show_cup ?? DEFAULT_MASCOT_CUSTOMIZATION.showCup
+  );
+  const [mascotScale, setMascotScale] = useState<"mini" | "compact" | "standard">(
+    settings.mascot_scale || "compact"
+  );
+  const [overlayEnabled, setOverlayEnabled] = useState(
+    settings.overlay_enabled ?? true
+  );
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -715,6 +746,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     sttEngine: (settings.stt_engine || "parakeet") as "parakeet" | "cloud",
     alwaysOnTop: Boolean(settings.always_on_top),
     useJev: settings.use_jev ?? true,
+    mascotPreset: settings.mascot_preset || DEFAULT_MASCOT_CUSTOMIZATION.preset,
+    mascotBodyColor: settings.mascot_body_color || DEFAULT_MASCOT_CUSTOMIZATION.bodyColor,
+    mascotTrimColor: settings.mascot_trim_color || DEFAULT_MASCOT_CUSTOMIZATION.trimColor,
+    mascotCupColor: settings.mascot_cup_color || DEFAULT_MASCOT_CUSTOMIZATION.cupColor,
+    mascotShowCap: settings.mascot_show_cap ?? DEFAULT_MASCOT_CUSTOMIZATION.showCap,
+    mascotShowCup: settings.mascot_show_cup ?? DEFAULT_MASCOT_CUSTOMIZATION.showCup,
+    mascotScale: (settings.mascot_scale || "compact") as "mini" | "compact" | "standard",
+    overlayEnabled: settings.overlay_enabled ?? true,
   });
 
   latestValuesRef.current = {
@@ -726,6 +765,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     sttEngine,
     alwaysOnTop,
     useJev,
+    mascotPreset,
+    mascotBodyColor,
+    mascotTrimColor,
+    mascotCupColor,
+    mascotShowCap,
+    mascotShowCup,
+    mascotScale,
+    overlayEnabled,
   };
 
   const availableModels = liveModels.length > 0 ? liveModels : FALLBACK_MODELS;
@@ -765,6 +812,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setSttEngine(settings.stt_engine || "parakeet");
     setAlwaysOnTop(Boolean(settings.always_on_top));
     setUseJev(settings.use_jev ?? true);
+    if (settings.mascot_preset) setMascotPreset(settings.mascot_preset);
+    if (settings.mascot_body_color) setMascotBodyColor(settings.mascot_body_color);
+    if (settings.mascot_trim_color) setMascotTrimColor(settings.mascot_trim_color);
+    if (settings.mascot_cup_color) setMascotCupColor(settings.mascot_cup_color);
+    if (typeof settings.mascot_show_cap === "boolean") {
+      setMascotShowCap(settings.mascot_show_cap);
+    }
+    if (typeof settings.mascot_show_cup === "boolean") {
+      setMascotShowCup(settings.mascot_show_cup);
+    }
+    if (settings.mascot_scale) setMascotScale(settings.mascot_scale);
+    if (typeof settings.overlay_enabled === "boolean") {
+      setOverlayEnabled(settings.overlay_enabled);
+    }
   }, [settings]);
 
   useEffect(() => {
@@ -810,6 +871,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         stt_engine: overrides.stt_engine ?? cur.sttEngine,
         always_on_top: overrides.always_on_top ?? cur.alwaysOnTop,
         use_jev: overrides.use_jev ?? cur.useJev,
+        mascot_preset: overrides.mascot_preset ?? cur.mascotPreset,
+        mascot_body_color: overrides.mascot_body_color ?? cur.mascotBodyColor,
+        mascot_trim_color: overrides.mascot_trim_color ?? cur.mascotTrimColor,
+        mascot_cup_color: overrides.mascot_cup_color ?? cur.mascotCupColor,
+        mascot_show_cap: overrides.mascot_show_cap ?? cur.mascotShowCap,
+        mascot_show_cup: overrides.mascot_show_cup ?? cur.mascotShowCup,
+        mascot_scale: overrides.mascot_scale ?? cur.mascotScale,
+        overlay_enabled: overrides.overlay_enabled ?? cur.overlayEnabled,
       };
       if (nextKey) {
         payload.vision_api_key = nextKey;
@@ -1343,6 +1412,268 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {updateStatus.status === "error" && updateStatus.error && (
           <p className="text-xs text-rose-500">{updateStatus.error}</p>
         )}
+      </section>
+
+      {/* Card 3.5: Mochi Companion & Desktop Pill Overlay */}
+      <section className="m3-card p-6 space-y-5">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#6750A4]/15 dark:bg-[#D0BCFF]/15 text-[#6750A4] dark:text-[#D0BCFF] flex items-center justify-center">
+              <Palette className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900 dark:text-[#E6E0E9]">
+                Mochi Companion & Desktop Pill Overlay
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-[#938F99]">
+                Float Mochi outside the app on Windows (draggable & always on top) and customize colors
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMascotPreset(DEFAULT_MASCOT_CUSTOMIZATION.preset);
+              setMascotBodyColor(DEFAULT_MASCOT_CUSTOMIZATION.bodyColor);
+              setMascotTrimColor(DEFAULT_MASCOT_CUSTOMIZATION.trimColor);
+              setMascotCupColor(DEFAULT_MASCOT_CUSTOMIZATION.cupColor);
+              setMascotShowCap(true);
+              setMascotShowCup(true);
+              setMascotScale("compact");
+              void persistSettings({
+                mascot_preset: DEFAULT_MASCOT_CUSTOMIZATION.preset,
+                mascot_body_color: DEFAULT_MASCOT_CUSTOMIZATION.bodyColor,
+                mascot_trim_color: DEFAULT_MASCOT_CUSTOMIZATION.trimColor,
+                mascot_cup_color: DEFAULT_MASCOT_CUSTOMIZATION.cupColor,
+                mascot_show_cap: true,
+                mascot_show_cup: true,
+                mascot_scale: "compact",
+              });
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-200/70 dark:bg-[#2B2833] hover:bg-slate-300 dark:hover:bg-[#36333F] text-slate-700 dark:text-[#CAC4D0] transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Matcha</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+          {/* Live 3D Preview */}
+          <div className="md:col-span-4 h-44 rounded-2xl bg-gradient-to-b from-[#EDE7F6]/70 via-white/40 to-[#F3EDF7]/30 dark:from-[#2B2638]/80 dark:via-[#221E2C]/50 dark:to-[#141218] border border-black/5 dark:border-white/5 flex flex-col items-center justify-center relative overflow-hidden">
+            <RobotMascot3D
+              state="ready"
+              audioLevel={0}
+              theme={settings.theme}
+              customization={{
+                preset: mascotPreset,
+                bodyColor: mascotBodyColor,
+                trimColor: mascotTrimColor,
+                cupColor: mascotCupColor,
+                showCap: mascotShowCap,
+                showCup: mascotShowCup,
+              }}
+            />
+            <span className="pointer-events-none absolute bottom-2 text-[10px] font-medium text-slate-500 dark:text-[#938F99]">
+              Live preview • syncs to pill
+            </span>
+          </div>
+
+          {/* Controls */}
+          <div className="md:col-span-8 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-200/60 dark:bg-[#141218] border border-black/5 dark:border-white/5 cursor-pointer hover:border-[#D0BCFF]/30 transition-all">
+                <div className="space-y-0.5">
+                  <span className="text-xs font-semibold text-slate-800 dark:text-[#E6E0E9]">
+                    Floating Desktop Mochi
+                  </span>
+                  <p className="text-[11px] text-slate-500 dark:text-[#938F99]">
+                    Show draggable always-on-top pill outside app
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={overlayEnabled}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setOverlayEnabled(checked);
+                    void persistSettings({ overlay_enabled: checked });
+                  }}
+                  className="w-4 h-4 accent-[#6750A4] dark:accent-[#D0BCFF] rounded cursor-pointer ml-3"
+                />
+              </label>
+
+              <div className="p-3.5 rounded-2xl bg-slate-200/60 dark:bg-[#141218] border border-black/5 dark:border-white/5 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-800 dark:text-[#E6E0E9]">
+                  Pill Size
+                </span>
+                <div className="flex items-center gap-1 bg-slate-300/60 dark:bg-[#201E27] p-1 rounded-full">
+                  {(["mini", "compact", "standard"] as const).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => {
+                        setMascotScale(sz);
+                        void persistSettings({ mascot_scale: sz });
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize transition-all ${
+                        mascotScale === sz
+                          ? "bg-[#6750A4] dark:bg-[#D0BCFF] text-white dark:text-[#381E72]"
+                          : "text-slate-600 dark:text-[#CAC4D0] hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Color Presets */}
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-[#CAC4D0]">
+                Color Themes
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {MASCOT_PRESETS.map((preset) => {
+                  const active = mascotPreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setMascotPreset(preset.id);
+                        setMascotBodyColor(preset.bodyColor);
+                        setMascotTrimColor(preset.trimColor);
+                        setMascotCupColor(preset.cupColor);
+                        void persistSettings({
+                          mascot_preset: preset.id,
+                          mascot_body_color: preset.bodyColor,
+                          mascot_trim_color: preset.trimColor,
+                          mascot_cup_color: preset.cupColor,
+                        });
+                      }}
+                      className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                        active
+                          ? "border-[#6750A4] dark:border-[#D0BCFF] bg-[#6750A4]/12 dark:bg-[#D0BCFF]/15 text-slate-900 dark:text-white"
+                          : "border-black/10 dark:border-white/10 bg-slate-200/50 dark:bg-[#141218] text-slate-700 dark:text-[#CAC4D0] hover:border-[#D0BCFF]/40"
+                      }`}
+                    >
+                      <span className="flex items-center -space-x-1">
+                        <span
+                          style={{ backgroundColor: preset.bodyColor }}
+                          className="w-3.5 h-3.5 rounded-full border border-black/20"
+                        />
+                        <span
+                          style={{ backgroundColor: preset.trimColor }}
+                          className="w-3.5 h-3.5 rounded-full border border-black/20"
+                        />
+                      </span>
+                      <span>{preset.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Custom Color Pickers + Accessories */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-200/60 dark:bg-[#141218] border border-black/5 dark:border-white/5 cursor-pointer">
+                <span className="text-xs font-medium text-slate-700 dark:text-[#CAC4D0]">
+                  Body Color
+                </span>
+                <input
+                  type="color"
+                  value={mascotBodyColor}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setMascotPreset("custom");
+                    setMascotBodyColor(val);
+                    scheduleAutoSave({
+                      mascot_preset: "custom",
+                      mascot_body_color: val,
+                    });
+                  }}
+                  className="w-7 h-7 rounded-lg cursor-pointer bg-transparent border-0 p-0"
+                />
+              </label>
+
+              <label className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-200/60 dark:bg-[#141218] border border-black/5 dark:border-white/5 cursor-pointer">
+                <span className="text-xs font-medium text-slate-700 dark:text-[#CAC4D0]">
+                  Hat & Trim
+                </span>
+                <input
+                  type="color"
+                  value={mascotTrimColor}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setMascotPreset("custom");
+                    setMascotTrimColor(val);
+                    scheduleAutoSave({
+                      mascot_preset: "custom",
+                      mascot_trim_color: val,
+                    });
+                  }}
+                  className="w-7 h-7 rounded-lg cursor-pointer bg-transparent border-0 p-0"
+                />
+              </label>
+
+              <label className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-200/60 dark:bg-[#141218] border border-black/5 dark:border-white/5 cursor-pointer">
+                <span className="text-xs font-medium text-slate-700 dark:text-[#CAC4D0]">
+                  Drink Cup
+                </span>
+                <input
+                  type="color"
+                  value={mascotCupColor}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setMascotPreset("custom");
+                    setMascotCupColor(val);
+                    scheduleAutoSave({
+                      mascot_preset: "custom",
+                      mascot_cup_color: val,
+                    });
+                  }}
+                  className="w-7 h-7 rounded-lg cursor-pointer bg-transparent border-0 p-0"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-200/60 dark:bg-[#141218] border border-black/5 dark:border-white/5 cursor-pointer">
+                <span className="text-xs font-medium text-slate-700 dark:text-[#CAC4D0]">
+                  Show Baseball Cap
+                </span>
+                <input
+                  type="checkbox"
+                  checked={mascotShowCap}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setMascotShowCap(checked);
+                    void persistSettings({ mascot_show_cap: checked });
+                  }}
+                  className="w-4 h-4 accent-[#6750A4] dark:accent-[#D0BCFF] rounded cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-200/60 dark:bg-[#141218] border border-black/5 dark:border-white/5 cursor-pointer">
+                <span className="text-xs font-medium text-slate-700 dark:text-[#CAC4D0]">
+                  Show Drink Cup
+                </span>
+                <input
+                  type="checkbox"
+                  checked={mascotShowCup}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setMascotShowCup(checked);
+                    void persistSettings({ mascot_show_cup: checked });
+                  }}
+                  className="w-4 h-4 accent-[#6750A4] dark:accent-[#D0BCFF] rounded cursor-pointer"
+                />
+              </label>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* Card 4: Learned Workflows & MCP Server */}

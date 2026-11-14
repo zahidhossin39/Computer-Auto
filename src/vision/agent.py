@@ -196,6 +196,35 @@ def _parse_json(text: str) -> dict:
         except ValueError:
             i = text.find("{", i + 1)
     if found is None:
+        # Salvage JSON truncated mid-explanation when a thinking model hits max_tokens.
+        act_m = re.search(r'"action"\s*:\s*"([^"]+)"', text)
+        if act_m:
+            salvaged: dict = {"action": act_m.group(1)}
+            elem_m = re.search(r'"element"\s*:\s*(\d+)', text)
+            if elem_m:
+                salvaged["element"] = int(elem_m.group(1))
+            x_m = re.search(r'"x"\s*:\s*(-?\d+(?:\.\d+)?)', text)
+            y_m = re.search(r'"y"\s*:\s*(-?\d+(?:\.\d+)?)', text)
+            if x_m and y_m:
+                salvaged["x"] = float(x_m.group(1))
+                salvaged["y"] = float(y_m.group(1))
+            txt_m = re.search(r'"text"\s*:\s*"((?:[^"\\]|\\.)*)"', text)
+            if txt_m:
+                salvaged["text"] = txt_m.group(1)
+            dir_m = re.search(r'"direction"\s*:\s*"([^"]+)"', text)
+            if dir_m:
+                salvaged["direction"] = dir_m.group(1)
+            tgt_m = re.search(r'"target"\s*:\s*"((?:[^"\\]|\\.)*)"', text)
+            if tgt_m:
+                salvaged["target"] = tgt_m.group(1)
+            keys_m = re.search(r'"keys"\s*:\s*\[([^\]]*)\]', text)
+            if keys_m:
+                salvaged["keys"] = re.findall(r'"([^"]+)"', keys_m.group(1))
+            if '"submit": true' in text.lower() or '"submit":true' in text.lower():
+                salvaged["submit"] = True
+            if '"final": true' in text.lower() or '"final":true' in text.lower():
+                salvaged["final"] = True
+            return salvaged
         raise ValueError(f"no JSON action in model reply: {text[:80]!r}")
     return found
 
@@ -347,7 +376,7 @@ class VisionAgent:
             {"type": "image_url", "image_url": {"url": image_url}},
             {"type": "text", "text": text},
         ]})
-        body: dict = {"model": self.model_name, "messages": messages, "max_tokens": 512}
+        body: dict = {"model": self.model_name, "messages": messages, "max_tokens": 1024}
         lower_model = self.model_name.lower()
         is_reasoning = any(tok in lower_model for tok in ("/o1", "/o3", "/o4", "gpt-5"))
         if not is_reasoning:

@@ -375,3 +375,26 @@ def test_api_key_and_quota_errors_surfaced_clearly(monkeypatch):
         act_402 = agent.plan_action("click ok", Image.new("RGB", (200, 200)))
     assert act_402.action == "none"
     assert "quota or credits exceeded" in act_402.explanation
+
+
+def test_parse_json_salvages_truncated_response():
+    """Verify truncated JSON from reasoning models still extracts action, target, and coords."""
+    from src.vision.agent import _parse_json
+
+    partial = '{"action": "click", "x": 640, "y": 420, "element": 17, "explanation": "Open Gemini'
+    data = _parse_json(partial)
+    assert data["action"] == "click"
+    assert data["x"] == 640
+    assert data["y"] == 420
+    assert data["element"] == 17
+
+
+def test_parse_json_salvages_partial_hotkey_and_text():
+    """Verify partial JSON with hotkey preserves command fields without throwing."""
+    from src.vision.agent import _parse_json
+
+    partial = '{"action": "hotkey", "keys": ["ctrl", "w"], "explanation": "Closing curre'
+    data = _parse_json(partial)
+    assert data["action"] == "hotkey"
+    assert data["keys"] == ["ctrl", "w"]
+

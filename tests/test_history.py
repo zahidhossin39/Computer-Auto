@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import threading
+import time
 from pathlib import Path
 import pytest
 
@@ -65,7 +66,9 @@ def test_read_events_filters_limit_route_and_since():
     """read_events filters by route, ISO since timestamp, and limit."""
     t0 = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
     history.record_event("open notepad", "keyword", "launch_notepad", [], True, 15)
+    time.sleep(0.02)
     t_mid = datetime.now(timezone.utc).isoformat()
+    time.sleep(0.02)
     history.record_event("open spotify playlist", "vision", None, [{"action": "click", "target": "Liked Songs"}], True, 1800)
     history.record_event("type hello", "slot", "type_text", [{"type": "type_text", "target": "hello"}], True, 25)
 

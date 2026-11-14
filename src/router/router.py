@@ -23,7 +23,7 @@ SLOT_REMAINDER_WORDS = {
     "number", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
     "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th",
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-    "already", "opened", "work", "business", "search", "type", "write", "dictate",
+    "already", "opened", "work", "business", "search", "type", "write", "dictate", "tap",
 }
 
 
@@ -54,12 +54,20 @@ class CommandRouter:
         """Strip punctuation, collapse spaces, convert to lower case, and apply phonetic fixes."""
         cleaned = re.sub(r"[^\w\s]", "", text).lower()
         cleaned = re.sub(r"\b(?:new debt|new dep)\b", "new tab", cleaned)
+        cleaned = re.sub(
+            r"\b(close|open|new|next|previous|reopen|restore)\s+((?:this|the|a|an|current|last)\s+)?tap\b",
+            r"\1 \2tab",
+            cleaned,
+        )
         cleaned = re.sub(r"\b(?:not pet|not bad|note bad|not pad)\b", "notepad", cleaned)
         cleaned = re.sub(r"\b(?:minima's|minimas|minimise|minimised)\b", "minimize", cleaned)
         cleaned = re.sub(r"\b(?:cloud code|cloud)\b", "claude", cleaned)
+        cleaned = re.sub(r"\b(?:gminai|geminai|jemini)\b", "gemini", cleaned)
         cleaned = re.sub(r"\b(?:upset)\b", "website", cleaned)
         cleaned = re.sub(r"\b(?:g mail|gee mail|ji mail|jemail)\b", "gmail", cleaned)
         cleaned = re.sub(r"\b(?:pro file|profyle)\b", "profile", cleaned)
+        cleaned = re.sub(r"\b(?:pip|p)\s+profile\b", "fifth profile", cleaned)
+        cleaned = re.sub(r"\bfifth\s+five\b", "fifth profile", cleaned)
         cleaned = re.sub(r"\b(?:numba|nmbr)\b", "number", cleaned)
         # Drop articles so "open the browser" matches the "open browser" trigger
         return " ".join(w for w in cleaned.split() if w not in ("the", "a", "an"))
@@ -278,7 +286,7 @@ class CommandRouter:
     def _match_chrome_profile_slot(self, clean: str) -> Optional[Intent]:
         """Match commands targeting a specific Chrome profile or numbered/named Gmail account."""
         m = re.match(
-            r"(?:in\s+(?:google\s+)?(?:chrome|browser)\s+)?(?:open|launch|start|run|switch to|switch back to|go to|focus|show|bring up|choose|select|pick|use|check)\s+(.+)$",
+            r"(?:in\s+(?:google\s+)?(?:chrome|browser)\s+)?(?:open|launch|start|run|switch to|switch back to|go to|focus|show|bring up|choose|select|pick|use|check|click|tap)\s+(.+)$",
             clean,
         )
         if not m:
@@ -373,12 +381,18 @@ class CommandRouter:
         m = re.match(r"(?:type|dictate)\s+(.+)", raw, re.I)
         if m:
             return _make("type_text", IntentAction("type_text", target=_dictation(m.group(1).strip())))
-        # A dotted word is a site ("youtube.com"), unless it is a file ("notepad.exe")
-        m = re.match(r"(?:go to|open|visit)\s+((?:https?://)?[\w-]+(?:\.[\w-]+)*\.([a-z]{2,12})(?:/\S*)?)$",
+        # A dotted word is a site ("youtube.com", "write youtube.com"), unless it is a file ("notepad.exe")
+        m = re.match(r"(?:go to|open|visit|write|type)\s+((?:https?://)?[\w-]+(?:\.[\w-]+)*\.([a-z]{2,12})(?:/\S*)?)$",
                      raw.rstrip(". "), re.I)
         if m and m.group(2).lower() not in FILE_EXTENSIONS:
             url = m.group(1) if "://" in m.group(1) else "https://" + m.group(1)
             return _make("open_url", IntentAction("open_url", target=url))
+        # Direct site shortcuts like "click gmail", "click gemini", "right youtube", "write youtube"
+        m = re.match(r"(?:click|tap|write|right)\s+([a-z0-9][a-z0-9 ]*?)(?:\s+website|\s+site|\s+page)?$", clean)
+        if m:
+            site_key = re.sub(r"^(?:my|this|the)\s+", "", m.group(1).strip())
+            if site_key in SITES:
+                return _make("open_url", IntentAction("open_url", target=SITES[site_key]))
         m = re.match(r"(?:google|search google for|search web for|look up)\s+(.+)", clean)
         if m:
             url = "https://www.google.com/search?q=" + quote_plus(m.group(1))
@@ -521,6 +535,8 @@ SITES = {"youtube": "https://www.youtube.com", "gmail": "https://mail.google.com
          "netflix": "https://www.netflix.com", "facebook": "https://www.facebook.com",
          "linkedin": "https://www.linkedin.com", "twitter": "https://x.com", "x": "https://x.com",
          "wikipedia": "https://en.wikipedia.org", "chatgpt": "https://chatgpt.com",
+         "gemini": "https://gemini.google.com", "google gemini": "https://gemini.google.com",
+         "claude": "https://claude.ai",
          "maps": "https://maps.google.com", "google maps": "https://maps.google.com"}
 SITE_SEARCH = {"youtube": "https://www.youtube.com/results?search_query=",
                "amazon": "https://www.amazon.com/s?k=", "github": "https://github.com/search?q=",

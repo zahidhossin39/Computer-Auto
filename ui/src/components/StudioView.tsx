@@ -23,6 +23,7 @@ import {
   Zap,
 } from "lucide-react";
 import { RobotMascot3D } from "./RobotMascot3D";
+import type { MascotCustomization } from "./mascotRig";
 import type { ActivityEntry, MascotState, QueueState } from "../types";
 
 interface StudioViewProps {
@@ -32,6 +33,7 @@ interface StudioViewProps {
   audioLevel: number;
   continuous: boolean;
   theme: "dark" | "light";
+  customization?: Partial<MascotCustomization>;
   activities: ActivityEntry[];
   queue: QueueState;
   onToggleMic: () => void;
@@ -113,6 +115,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
   audioLevel,
   continuous,
   theme,
+  customization,
   activities,
   queue,
   onToggleMic,
@@ -161,6 +164,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
               state={state}
               audioLevel={audioLevel}
               theme={theme}
+              customization={customization}
               onClick={onToggleMic}
             />
           </div>

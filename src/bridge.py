@@ -144,6 +144,14 @@ class StdioBridge:
             "theme": getattr(cfg, "theme", "dark"),
             "max_vision_steps": int(getattr(cfg, "max_vision_steps", 8)),
             "use_jev": bool(getattr(cfg, "use_jev", True)),
+            "mascot_preset": str(getattr(cfg, "mascot_preset", "matcha")),
+            "mascot_body_color": str(getattr(cfg, "mascot_body_color", "#b5ca4a")),
+            "mascot_trim_color": str(getattr(cfg, "mascot_trim_color", "#877295")),
+            "mascot_cup_color": str(getattr(cfg, "mascot_cup_color", "#bed252")),
+            "mascot_show_cap": bool(getattr(cfg, "mascot_show_cap", True)),
+            "mascot_show_cup": bool(getattr(cfg, "mascot_show_cup", True)),
+            "mascot_scale": str(getattr(cfg, "mascot_scale", "compact")),
+            "overlay_enabled": bool(getattr(cfg, "overlay_enabled", True)),
             "has_api_key": bool(api_key),
             "masked_key": _mask_key(api_key),
             "has_local_model": bool(getattr(self.daemon.recognizer, "has_local_model", False)),
@@ -323,6 +331,23 @@ class StdioBridge:
             use_jev = bool(raw["use_jev"])
             to_save["use_jev"] = use_jev
             cfg.use_jev = use_jev
+
+        for str_key in ("mascot_preset", "mascot_body_color", "mascot_trim_color", "mascot_cup_color"):
+            if raw.get(str_key):
+                val = str(raw[str_key]).strip()
+                to_save[str_key] = val
+                setattr(cfg, str_key, val)
+
+        for bool_key in ("mascot_show_cap", "mascot_show_cup", "overlay_enabled"):
+            if bool_key in raw:
+                val = bool(raw[bool_key])
+                to_save[bool_key] = val
+                setattr(cfg, bool_key, val)
+
+        if raw.get("mascot_scale") in ("mini", "compact", "standard"):
+            scale = str(raw["mascot_scale"])
+            to_save["mascot_scale"] = scale
+            cfg.mascot_scale = scale
 
         if "max_vision_steps" in raw and raw["max_vision_steps"] is not None:
             try:
