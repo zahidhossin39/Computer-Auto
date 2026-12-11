@@ -553,3 +553,14 @@ def test_filler_and_fragments_never_reach_vision(monkeypatch):
     assert r.route("mistakes and where").route == "ignored"  # chained: the yes/no check
     monkeypatch.setattr(jev, "choose", lambda *a, **k: ("none", 0.95))
     assert r.route("click the first video").is_vision
+
+
+def test_one_word_commands_are_not_mistaken_for_filler():
+    """Only filler is dropped: 'chrome' and 'quieter' are real commands Jev understands."""
+    from src.config import load_intents
+    from src.router.router import CommandRouter
+    r = CommandRouter(load_intents(), use_jev=False)
+    for word in ("chrome", "spotify", "quieter", "back", "next", "lock"):
+        assert r.route(word).route != "ignored", word
+    for word in ("yeah", "okay", "hmm"):
+        assert r.route(word).route == "ignored", word

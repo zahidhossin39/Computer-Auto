@@ -550,6 +550,7 @@ class VisionAgent:
                 field = next((e for e in elements if e.kind in ("Document", "Edit")), None)
                 if field:
                     x, y = field.center
+                    element_name = field.name
                 elif data.get("target"):
                     x, y = self._locate(data["target"], image, crop_size, cancel_event=cancel_event)
                     x, y = x + box[0] + origin[0], y + box[1] + origin[1]

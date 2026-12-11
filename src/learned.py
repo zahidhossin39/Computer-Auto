@@ -617,6 +617,9 @@ def execute_click_element(target: str, executor: Optional[Any] = None, timeout: 
         time.sleep(0.2)
 
 
+_SCREEN_RELATIVE_RE = re.compile(
+    r"\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th)"
+    r"|last|next|previous|top|bottom|this|that|it|here|these|those)\b")
 AUTO_PREFIX = "auto_"  # names of commands learned automatically from a vision success
 
 
@@ -630,10 +633,16 @@ def learn_from_vision(utterance: str, actions: List[Dict[str, Any]], *,
     phrase = normalize_phrase(utterance)
     if not phrase or len(phrase.split()) < 2:
         return None
+    if _SCREEN_RELATIVE_RE.search(utterance.lower()):
+        # "open the second email" names a position, but the recipe stores the item that was
+        # there that day; tomorrow it would click the same item in a new place and "succeed".
+        return None
     steps: List[Dict[str, Any]] = []
     for a in actions or []:
         kind = str(a.get("action") or a.get("type") or "").lower()
         element = str(a.get("element") or "").strip()
+        if a.get("ok") is False:
+            return None  # a step failed mid-run: replaying it could do something unplanned
         if kind in ("wait", "done", ""):
             continue
         if kind in ("click", "double_click") and element:
@@ -641,6 +650,8 @@ def learn_from_vision(utterance: str, actions: List[Dict[str, Any]], *,
             if kind == "double_click":
                 steps.append({"type": "click_element", "target": element})
         elif kind == "type" and a.get("text"):
+            if not element and a.get("x") is not None:
+                return None  # vision clicked an unnamed spot first; replay would type blind
             if element:
                 steps.append({"type": "click_element", "target": element})
             steps.append({"type": "type_text", "target": str(a["text"])})

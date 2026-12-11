@@ -278,3 +278,28 @@ def test_click_element_prefers_exact_name_and_waits_for_it(monkeypatch):
     monkeypatch.setattr(uia, "list_elements", fake_list)
     assert learned.execute_click_element("go", None, timeout=1.0)
     pyautogui.click.assert_called_with(105, 105)
+
+
+def test_position_phrases_are_not_learned():
+    """'the second email' is a position; the recipe would store whichever email was there,
+    and replay it after new mail arrives (clicking the wrong row and reporting success)."""
+    from src import learned
+    click = [{"action": "click", "element": "Invoice from Bob"}]
+    for phrase in ("open the second email", "click the first video", "close this tab", "open the 3rd result"):
+        assert learned.learn_from_vision(phrase, click) is None, phrase
+    assert learned.learn_from_vision("open invoice from bob", click) is not None
+
+
+def test_runs_with_blind_typing_or_failed_steps_are_not_learned():
+    from src import learned
+    # vision clicked an unnamed spot before typing; replay would type into whatever has focus
+    assert learned.learn_from_vision("search youtube for cats",
+                                     [{"action": "type", "text": "cats", "x": 300, "y": 80, "element": ""}]) is None
+    # a step failed mid-run
+    assert learned.learn_from_vision("save the report",
+                                     [{"action": "click", "element": "Sign in", "ok": False},
+                                      {"action": "hotkey", "keys": ["ctrl", "s"], "ok": True}]) is None
+    # same run with every step working and named: learned
+    assert learned.learn_from_vision("save the report",
+                                     [{"action": "click", "element": "Report", "ok": True},
+                                      {"action": "hotkey", "keys": ["ctrl", "s"], "ok": True}]) is not None

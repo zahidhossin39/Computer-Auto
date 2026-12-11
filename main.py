@@ -674,19 +674,6 @@ class ComputerAutoDaemon:
                 except Exception:
                     pass
                 if not clicked:
-                    try:
-                        from src.vision import uia
-                        import pyautogui
-                        hwnd = self.executor._get_active_window() or 0
-                        needle = str(act_target or act_cmd or "").strip().lower()
-                        for el in uia.list_elements(hwnd):
-                            if needle and needle in (el.name or "").lower():
-                                pyautogui.click(*el.center)
-                                clicked = True
-                                break
-                    except Exception:
-                        clicked = False
-                if not clicked:
                     overall_ok = False
                     err_msg = f"Element '{act_target or act_cmd}' not found"
                     break  # later steps would type or click into the wrong place
@@ -971,6 +958,7 @@ class ComputerAutoDaemon:
                 "direction": getattr(action, "direction", "down"),
                 "explanation": action.explanation,
                 "element": getattr(action, "element", ""),
+                "ok": bool(ok),
             })
             seen.add(sig)
             if ok and action.final:

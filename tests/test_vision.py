@@ -84,6 +84,7 @@ def test_type_without_a_target_lands_in_the_text_area():
          patch.object(agent, "_ask", return_value={"action": "type", "text": "banana", "explanation": "type"}):
         a = agent.plan_action("type banana", Image.new("RGB", (600, 500)))
     assert (a.x, a.y) == (250, 250)
+    assert a.element == "Text editor"  # named, so a learned replay can click it first
 
 
 def test_mouse_actions_beyond_click(monkeypatch):

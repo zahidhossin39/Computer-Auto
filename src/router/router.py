@@ -10,6 +10,10 @@ from src.config import Intent, IntentAction
 # Maximum words allowed around a contained trigger for a containment match.
 MAX_EXTRA_WORDS = 2
 NOT_A_COMMAND = "not_a_command"
+# Single words that are never a command. Any other lone word still goes to Jev, which knows
+# "chrome" means open Chrome and "quieter" means volume down.
+FILLER_WORDS = frozenset(
+    "yeah yep yes no nope okay ok hmm hm um umm uh uhh sure right alright thanks cool nice wow".split())
 JEV_IGNORE_CONFIDENCE = 0.6  # dropping speech is cheap to undo (say it again); a vision run is not
 # Below this, a Jev intent guess is not trusted and the command goes to vision.
 JEV_MIN_CONFIDENCE = 0.8
@@ -151,8 +155,8 @@ class CommandRouter:
                         route="keyword",
                     )
 
-        # A lone word that matched nothing ("yeah", "okay") is never a screen task
-        if len(clean_text.split()) == 1:
+        # "yeah", "okay": answered at once instead of costing a Jev call
+        if clean_text in FILLER_WORDS:
             return RouteResult(is_vision=False, command=utterance.strip(), intent=None, route="ignored")
 
         # 4. Jev decision model: understands paraphrases and natural intent ("make it louder",
