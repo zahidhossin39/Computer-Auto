@@ -20,7 +20,7 @@ if __package__ is None or __package__ == "":
     if _REPO_ROOT not in sys.path:
         sys.path.insert(0, _REPO_ROOT)
 
-from src.config import DEFAULT_VISION_MODEL, _upgrade_model_id, save_merged_settings
+from src.config import DEFAULT_VISION_MODEL, _upgrade_model_id, active_stt_cloud_model, save_merged_settings
 
 try:
     from src.updater import APP_VERSION
@@ -312,6 +312,10 @@ class StdioBridge:
             to_save["stt_cloud_model"] = stt_model
             cfg.stt_cloud_model = stt_model
 
+        if raw.get("stt_engine") in ("parakeet", "cloud"):
+            to_save["stt_engine"] = raw["stt_engine"]
+            cfg.stt_engine = raw["stt_engine"]
+
         if raw.get("vision_api_base"):
             base = str(raw["vision_api_base"]).strip()
             to_save["vision_api_base"] = base
@@ -364,7 +368,7 @@ class StdioBridge:
             self.daemon.router.use_jev = cfg.use_jev
 
         if hasattr(self.daemon, "recognizer") and self.daemon.recognizer is not None:
-            self.daemon.recognizer.cloud_model = cfg.stt_cloud_model
+            self.daemon.recognizer.cloud_model = active_stt_cloud_model(cfg)
 
         if hasattr(self.daemon, "vision") and self.daemon.vision is not None:
             self.daemon.vision.model_name = cfg.vision_model

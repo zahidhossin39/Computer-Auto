@@ -164,7 +164,8 @@ class AppConfig:
     stt_model_dir: str = "models/parakeet-tdt-0.6b-int8"
     vision_model: str = DEFAULT_VISION_MODEL  # OpenRouter vision model
     use_jev: bool = True  # Jev understands commands the trigger list misses
-    stt_cloud_model: str = ""  # "" = on-device Parakeet; else an OpenRouter transcription model
+    stt_cloud_model: str = ""  # the cloud model to use when stt_engine == "cloud"
+    stt_engine: str = "parakeet"  # "parakeet" (on-device) or "cloud"; the Settings choice
     vision_api_base: str = "https://openrouter.ai/api/v1"  # any OpenAI-compatible endpoint
     vision_api_key: str = ""  # "" = the OpenRouter key
     theme: str = "dark"
@@ -360,6 +361,12 @@ def save_settings(values: Dict[str, Any]) -> None:
     save_merged_settings(values)
 
 
+def active_stt_cloud_model(config: "AppConfig") -> str:
+    """The cloud STT model to call, or "" for on-device. Choosing Parakeet in Settings used to
+    be ignored: any saved stt_cloud_model sent every command to the cloud (3-16s each)."""
+    return config.stt_cloud_model if config.stt_engine == "cloud" else ""
+
+
 def load_config() -> AppConfig:
     """Load full application configuration from merged settings and .env."""
     config = AppConfig(intents=load_intents())
@@ -373,6 +380,8 @@ def load_config() -> AppConfig:
         config.use_jev = bool(settings["use_jev"])
     if settings.get("stt_cloud_model") is not None:
         config.stt_cloud_model = _upgrade_model_id(settings["stt_cloud_model"])
+    # Same default rule as AppSettings in src-tauri/src/engine.rs
+    config.stt_engine = str(settings.get("stt_engine") or ("cloud" if config.stt_cloud_model else "parakeet"))
     if settings.get("vision_api_base"):
         config.vision_api_base = str(settings["vision_api_base"])
     vkey = str(settings.get("vision_api_key") or settings.get("openrouter_api_key") or "").strip()

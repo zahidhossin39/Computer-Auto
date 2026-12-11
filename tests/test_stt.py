@@ -301,3 +301,33 @@ def test_cloud_stt_caches_chat_only_model_after_405(tmp_path, monkeypatch):
 
     SpeechRecognizer._chat_only_models.discard("google/gemini-2.5-flash")
 
+
+
+def test_silence_around_speech_is_trimmed_before_recognition():
+    """The recorder keeps the whole wait before speech; sending it cost 2x STT time."""
+    import numpy as np
+    from src.stt.engine import trim_silence
+    rng = np.random.default_rng(0)
+    quiet = lambda s: rng.normal(0, 0.002, int(16000 * s)).astype(np.float32)
+    speech = (np.sin(np.arange(16000) * 0.3) * 0.2).astype(np.float32)
+    out = trim_silence(np.concatenate([quiet(3.0), speech, quiet(1.0)]))
+    assert 1.0 <= len(out) / 16000 <= 1.7
+
+
+def test_model_placeholders_are_not_commands():
+    """A free cloud model answered "[empty]", which then ran as a command."""
+    from src.stt.engine import _clean_transcript
+    assert _clean_transcript("[empty]") == ""
+    assert _clean_transcript("(silence) open chrome") == "open chrome"
+
+
+def test_parakeet_choice_wins_over_a_saved_cloud_model(monkeypatch):
+    """Settings said Parakeet, but a leftover stt_cloud_model sent every command to the cloud."""
+    from src import config
+    monkeypatch.setattr(config, "load_merged_settings",
+                        lambda: {"stt_engine": "parakeet", "stt_cloud_model": "meta/muse-ember-1.1:free"})
+    cfg = config.load_config()
+    assert config.active_stt_cloud_model(cfg) == ""
+    monkeypatch.setattr(config, "load_merged_settings",
+                        lambda: {"stt_engine": "cloud", "stt_cloud_model": "google/gemini-2.5-flash"})
+    assert config.active_stt_cloud_model(config.load_config()) == "google/gemini-2.5-flash"

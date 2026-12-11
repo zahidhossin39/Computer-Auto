@@ -2,6 +2,7 @@
 
 import io
 import os
+import re
 from pathlib import Path
 import shutil
 import tarfile
@@ -37,6 +38,34 @@ VOCAB_HINT = (
     "close window, minimize, maximize, restore, switch to, YouTube, Gmail, GitHub, ChatGPT, "
     "profile, 1st, 2nd, 3rd, 4th, 5th, 6th, first, second, third, fourth, fifth, sixth"
 )
+
+
+# "[empty]", "(silence)", "<noise>": what models write when they hear nothing. The free cloud
+# model returned "[empty]" for real commands, which then ran as a command.
+_NON_SPEECH_RE = re.compile(r"[\[\(<][^\]\)>]*[\]\)>]")
+
+
+def _clean_transcript(text: str) -> str:
+    return " ".join(_NON_SPEECH_RE.sub(" ", text or "").split())
+
+
+def trim_silence(samples: np.ndarray, sample_rate: int = 16000,
+                 pre_roll: float = 0.25, post_roll: float = 0.3) -> np.ndarray:
+    """Cut the quiet before and after the speech. The recorder keeps everything from the
+    moment the mic opens (often 3-4s of waiting), and every engine pays for that audio:
+    measured 1.15s -> 0.7s on Parakeet and 1.4s -> 0.75s in the cloud for "open new tab"."""
+    frame = int(sample_rate * 0.02)
+    n = len(samples) // frame
+    if n < 5:
+        return samples
+    rms = np.sqrt(np.mean(samples[: n * frame].reshape(n, frame) ** 2, axis=1))
+    floor = float(np.percentile(rms, 10))
+    loud = np.nonzero(rms > max(floor * 3.0, float(rms.max()) * 0.1, 1e-4))[0]
+    if loud.size == 0:
+        return samples
+    start = max(0, loud[0] * frame - int(pre_roll * sample_rate))
+    end = min(len(samples), (loud[-1] + 1) * frame + int(post_roll * sample_rate))
+    return samples[start:end]
 
 
 class SpeechRecognizer:
@@ -143,6 +172,7 @@ class SpeechRecognizer:
                         raise RuntimeError(f"HTTP {r.status_code}")
                     r.raise_for_status()
                     text = str(r.json().get("text", "")).strip().strip("\"'").rstrip(".?!,:;\"'").strip().lower()
+                    text = _clean_transcript(text)
                     if text:
                         print(f'[STT CLOUD]: "{text}" ({model})')
                         return text
@@ -232,6 +262,9 @@ class SpeechRecognizer:
         if self.mock_mode:
             return "mock transcription"
 
+        samples = trim_silence(samples, sample_rate)
+        duration = len(samples) / sample_rate
+
         # Normalize soft audio to nominal acoustic range (0.5 peak) to aid Sherpa recognition
         if 0.002 < peak < 0.25:
             samples = (samples / peak * 0.5).astype(np.float32)
@@ -247,6 +280,7 @@ class SpeechRecognizer:
                 text = ""
         if not text and not self.cloud_model and duration >= 0.35 and peak >= 0.012 and has_api_key:
             text = self._transcribe_cloud(samples, sample_rate)
+        text = _clean_transcript(text)
         if text:
             print(f'[STT]: "{text}" ({duration:.2f}s, peak {peak:.3f})')
         else:

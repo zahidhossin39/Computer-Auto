@@ -30,7 +30,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from src.config import get_app_dir, load_config, load_settings
+from src.config import active_stt_cloud_model, get_app_dir, load_config, load_settings
 
 try:
     from dotenv import load_dotenv
@@ -120,7 +120,7 @@ class ComputerAutoDaemon:
             model_dir = get_app_dir() / model_dir
         self.recognizer = SpeechRecognizer(
             model_dir=str(model_dir), mock_mode=mock_stt,
-            cloud_model=self.config.stt_cloud_model,
+            cloud_model=active_stt_cloud_model(self.config),
         )
         self.router = CommandRouter(intents=self.config.intents, use_jev=self.config.use_jev)
         threading.Thread(target=apps.load, daemon=True).start()  # "open <app>" index, ~1s
