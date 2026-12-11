@@ -8,7 +8,7 @@ Covers:
 import os
 import sys
 import time
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
@@ -832,3 +832,20 @@ def test_mic_listens_again_before_transcription_finishes():
     daemon._listening_active = False
     daemon._transcribe_and_handle()
     assert order[:2] == ["rearm", "transcribe"]
+
+
+def test_a_failed_auto_learned_replay_falls_back_to_vision():
+    """When the saved recipe no longer fits the screen, vision does the task and the recipe goes."""
+    from src import learned
+    cmd = learned.add_command(name="auto_open the thing", description="auto", triggers=["open the thing"],
+                              steps=[{"type": "click_element", "target": "Thing"}])
+    daemon = _make_daemon()
+    daemon.capture = MagicMock()
+    daemon.capture.grab_screen.return_value = (MagicMock(), 100, 100)
+    daemon.vision = MagicMock()
+    from src.vision.agent import VisionAction
+    daemon.vision.plan_action.return_value = VisionAction(action="done", explanation="ok")
+    with patch("src.learned.execute_click_element", return_value=False):
+        daemon.handle_command("open the thing")
+    assert daemon.vision.plan_action.called
+    assert not any(c["id"] == cmd["id"] for c in learned.list_commands(include_disabled=True))

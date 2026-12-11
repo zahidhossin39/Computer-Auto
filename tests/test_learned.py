@@ -237,3 +237,44 @@ def test_suggest_from_history_and_approval_flow():
     assert after.route == "learned"
     assert after.intent is not None
     assert after.intent.name == prop["name"]
+
+
+def test_vision_success_becomes_an_exact_replay_recipe():
+    """A new task learned from vision replays named elements, not guesses from explanations."""
+    from src import learned
+    actions = [
+        {"action": "click", "element": "File", "explanation": "open the menu"},
+        {"action": "type", "element": "Search", "text": "cats", "submit": True},
+        {"action": "hotkey", "keys": ["ctrl", "s"]},
+    ]
+    cmd = learned.learn_from_vision("open file menu and search cats", actions)
+    assert [s["type"] for s in cmd["steps"]] == ["click_element", "click_element", "type_text", "hotkey", "hotkey"]
+    assert cmd["steps"][0]["target"] == "File"
+    assert learned.learn_from_vision("open file menu and search cats", actions) is None  # no duplicates
+
+
+def test_runs_that_cannot_be_replayed_exactly_are_not_learned():
+    from src import learned
+    assert learned.learn_from_vision("scroll to the end", [{"action": "scroll", "direction": "down"}]) is None
+    assert learned.learn_from_vision("click that thing", [{"action": "click", "x": 5, "y": 5}]) is None
+    assert learned.learn_from_vision("yes", [{"action": "click", "element": "OK"}]) is None  # too short
+
+
+def test_click_element_prefers_exact_name_and_waits_for_it(monkeypatch):
+    """A button named 'Go' must not match 'Google Chrome'; a menu item may take a moment to draw."""
+    import pyautogui
+    from src import learned
+    from src.vision import uia
+    from src.vision.uia import Element
+    calls = {"n": 0}
+
+    def fake_list(hwnd, *a, **k):
+        calls["n"] += 1
+        found = [Element("Google Chrome", "Button", (0, 0, 10, 10))]
+        if calls["n"] >= 2:  # the target appears on the second look
+            found.append(Element("Go", "Button", (100, 100, 110, 110)))
+        return found
+
+    monkeypatch.setattr(uia, "list_elements", fake_list)
+    assert learned.execute_click_element("go", None, timeout=1.0)
+    pyautogui.click.assert_called_with(105, 105)

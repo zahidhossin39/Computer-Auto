@@ -49,6 +49,7 @@ class VisionAction:
     final: bool = False  # this action alone finishes the request: no look afterwards
     direction: str = "down"  # for scroll
     explanation: str = ""
+    element: str = ""  # exact UIA name of the element acted on: lets a success be replayed
 
 
 SYSTEM_PROMPT = """You are a desktop GUI automation agent working step by step.
@@ -509,7 +510,8 @@ class VisionAgent:
                 return VisionAction(action="none", explanation="Cancelled")
             if picked and picked[0] != "none" and picked[1] >= JEV_CLICK_CONFIDENCE:
                 e = elements[int(picked[0]) - 1]
-                return VisionAction("click", *e.center, final=True, explanation=f"Click {e.kind} '{e.name}'")
+                return VisionAction("click", *e.center, final=True, explanation=f"Click {e.kind} '{e.name}'",
+                                    element=e.name)
 
         return planned.result()
 
@@ -536,10 +538,12 @@ class VisionAgent:
                          'Provide the exact "text" to type, or choose another action.')
                 data = self._ask(image, prompt + nudge, SYSTEM_PROMPT, cancel_event=cancel_event)
             x = y = None
+            element_name = ""
             n = _coerce_element_index(data.get("element"))
             act = data.get("action")
             if act in ("click", "double_click", "right_click", "type", "scroll") and n is not None and 1 <= n <= len(elements):
                 x, y = elements[n - 1].center
+                element_name = elements[n - 1].name
             elif act == "type":
                 # No target given: type into the window's own text area rather than
                 # blindly at whatever happens to hold focus.
@@ -562,6 +566,7 @@ class VisionAgent:
                 direction="up" if str(data.get("direction", "")).lower() == "up" else "down",
                 keys=data.get("keys") or [],
                 explanation=data.get("explanation", ""),
+                element=element_name,
             )
         except Exception as e:
             return VisionAction(action="none", explanation=str(e))

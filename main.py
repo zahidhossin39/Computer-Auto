@@ -39,7 +39,7 @@ try:
         load_dotenv(dotenv_path=env_file)
 except Exception:
     pass
-from src import apps
+from src import apps, learned
 from src.audio.recorder import AudioRecorder
 from src.trigger.hotkey import GlobalHotkeyListener
 from src.stt.engine import SpeechRecognizer, download_parakeet_model
@@ -689,6 +689,7 @@ class ComputerAutoDaemon:
                 if not clicked:
                     overall_ok = False
                     err_msg = f"Element '{act_target or act_cmd}' not found"
+                    break  # later steps would type or click into the wrong place
             elif act_type in (
                 "hotkey", "open_app", "type_text", "type_in_window", "search_in_browser", "open_url",
                 "focus_window", "close_window", "minimize_window", "maximize_window", "restore_window",
@@ -969,6 +970,7 @@ class ComputerAutoDaemon:
                 "submit": bool(getattr(action, "submit", False)),
                 "direction": getattr(action, "direction", "down"),
                 "explanation": action.explanation,
+                "element": getattr(action, "element", ""),
             })
             seen.add(sig)
             if ok and action.final:
@@ -1255,6 +1257,14 @@ class ComputerAutoDaemon:
             if not completed:
                 return True
             recorded_actions.extend(step_actions)
+            if not step_ok and len(steps) == 1 and learned.is_auto_learned(r.intent):
+                # A recipe learned from an earlier vision run no longer fits the screen: forget
+                # it and let vision do the task (a success re-learns the current way).
+                print(f"[LEARNED]: '{r.intent.name}' failed ({step_err}); using vision instead")
+                self.ui_log(f"[LEARNED]: Saved shortcut no longer fits; asking vision")
+                learned.delete_command(getattr(r.intent, "learned_id", "") or "")
+                steps, rest = [], utterance
+                break
             if not step_ok:
                 overall_ok = False
                 if error_msg is None:
@@ -1274,6 +1284,13 @@ class ComputerAutoDaemon:
                 overall_ok = False
                 if error_msg is None:
                     error_msg = vision_res.get("error")
+            elif not steps:
+                # The whole command was a vision task and it worked: remember how, so the next
+                # time this is said it runs as a learned command in well under a second.
+                saved = learned.learn_from_vision(orig_utterance, vision_res.get("actions", []))
+                if saved:
+                    print(f"[LEARNED]: \"{orig_utterance}\" -> {len(saved['steps'])} steps, instant next time")
+                    self.ui_log(f"[LEARNED]: Next time \"{orig_utterance}\" runs instantly")
             route_name = "vision"
             intent_name = None
         else:

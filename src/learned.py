@@ -575,23 +575,7 @@ def execute_learned_action(action: IntentAction, executor: Optional[Any] = None)
         return True
 
     if action.type == "click_element":
-        target_name = str(action.target or action.command or "").strip().lower()
-        if not target_name:
-            return False
-        try:
-            from src.vision import uia
-            import pyautogui
-
-            hwnd = executor._get_active_window() if executor and hasattr(executor, "_get_active_window") else 0
-            elements = uia.list_elements(hwnd or 0)
-            for el in elements:
-                if target_name in el.name.lower() or el.name.lower() in target_name:
-                    cx, cy = el.center
-                    pyautogui.click(cx, cy)
-                    return True
-        except Exception:
-            return False
-        return False
+        return execute_click_element(str(action.target or action.command or ""), executor)
 
     if executor is not None:
         if action.type == "system_action" and action.command:
@@ -600,6 +584,92 @@ def execute_learned_action(action: IntentAction, executor: Optional[Any] = None)
             return bool(executor.launch_app(action))
         return bool(executor.run_action(action))
     return False
+
+
+def execute_click_element(target: str, executor: Optional[Any] = None, timeout: float = 2.0) -> bool:
+    """Click the element with this UIA name in the active window, waiting for it to appear.
+
+    Replays click straight after the previous step, before a menu or page has drawn the next
+    element, so poll briefly instead of failing at once. An exact name beats a partial one:
+    the old two-way substring test let a button named "Go" match "Google Chrome"."""
+    needle = (target or "").strip().lower()
+    if not needle:
+        return False
+    try:
+        from src.vision import uia
+        import pyautogui
+    except Exception:
+        return False
+    start = time.monotonic()
+    deadline = start + timeout
+    partial_after = start + min(0.6, timeout)  # give the exact element a moment to draw first
+    while True:
+        hwnd = executor._get_active_window() if executor and hasattr(executor, "_get_active_window") else 0
+        elements = uia.list_elements(hwnd or 0)
+        hit = next((e for e in elements if e.name.strip().lower() == needle), None)
+        if hit is None and time.monotonic() >= partial_after:
+            hit = next((e for e in elements if needle in e.name.lower()), None)
+        if hit is not None:
+            pyautogui.click(*hit.center)
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.2)
+
+
+AUTO_PREFIX = "auto_"  # names of commands learned automatically from a vision success
+
+
+def learn_from_vision(utterance: str, actions: List[Dict[str, Any]], *,
+                      path: Optional[Union[Path, str]] = None) -> Optional[Dict[str, Any]]:
+    """Turn a successful vision run into an instant learned command for the same phrase.
+
+    Learns only when every action can be replayed exactly: clicks/typing on a named UIA
+    element, hotkeys, waits. A pixel-only click or a scroll can't be replayed reliably, so
+    such runs are not learned (vision handles them again next time)."""
+    phrase = normalize_phrase(utterance)
+    if not phrase or len(phrase.split()) < 2:
+        return None
+    steps: List[Dict[str, Any]] = []
+    for a in actions or []:
+        kind = str(a.get("action") or a.get("type") or "").lower()
+        element = str(a.get("element") or "").strip()
+        if kind in ("wait", "done", ""):
+            continue
+        if kind in ("click", "double_click") and element:
+            steps.append({"type": "click_element", "target": element})
+            if kind == "double_click":
+                steps.append({"type": "click_element", "target": element})
+        elif kind == "type" and a.get("text"):
+            if element:
+                steps.append({"type": "click_element", "target": element})
+            steps.append({"type": "type_text", "target": str(a["text"])})
+            if a.get("submit"):
+                steps.append({"type": "hotkey", "keys": ["enter"]})
+        elif kind == "hotkey" and a.get("keys"):
+            steps.append({"type": "hotkey", "keys": [str(k).lower() for k in a["keys"]]})
+        else:
+            return None  # scroll, right-click, pixel click: not replayable
+    if not steps:
+        return None
+    for existing in list_commands(include_disabled=True, path=path):
+        if phrase in [normalize_phrase(t) for t in existing.get("triggers") or []]:
+            return None  # a command for this phrase already exists (learned or hand-made)
+    try:
+        return add_command(
+            name=f"{AUTO_PREFIX}{phrase}"[:60],
+            description=f"Learned automatically from a vision run: {utterance.strip()}",
+            triggers=[phrase],
+            steps=steps,
+            enabled=True,
+            path=path,
+        )
+    except ValueError:
+        return None
+
+
+def is_auto_learned(intent: Any) -> bool:
+    return str(getattr(intent, "name", "")).startswith(AUTO_PREFIX)
 
 
 def _install_executor_hook() -> None:
