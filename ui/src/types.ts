@@ -6,7 +6,44 @@ export type MascotState =
   | "guardrail"
   | "error";
 
-export type NavTab = "studio" | "commands" | "settings";
+export type NavTab = "counter" | "menu" | "learned" | "receipts" | "settings";
+
+export interface CostDay {
+  day: string; // ISO date
+  total: number;
+  calls: number;
+  vision: number;
+  jev: number;
+  speech: number;
+}
+
+export interface CostSummary {
+  session: number;
+  session_calls: number;
+  session_by_service: Record<"vision" | "jev" | "speech", number>;
+  today: number;
+  today_by_service: Record<"vision" | "jev" | "speech", number>;
+  all_time: number;
+  first_day: string;
+  days_used: number;
+  days_since_first: number;
+  days: CostDay[];
+}
+
+export type CommandKind = "done" | "learned" | "shortcut" | "ignored" | "failed";
+
+export interface CommandLine {
+  id: string;
+  at: string;
+  heard: string;
+  did: string;
+  route: string;
+  kind: CommandKind;
+  ms: number;
+  cost: number;
+  success: boolean;
+  error?: string;
+}
 
 export type LogKind = "info" | "action" | "vision" | "error" | "guardrail";
 
@@ -46,6 +83,9 @@ export interface AppSettings {
   mascot_show_cup?: boolean;
   mascot_scale?: "mini" | "compact" | "standard";
   overlay_enabled?: boolean;
+  hotkey_vk?: number;
+  hotkey_taps?: 1 | 2;
+  hotkey_label?: string;
   has_api_key: boolean;
   masked_key?: string;
   has_local_model: boolean;
@@ -171,7 +211,26 @@ export interface BridgeMcpConfigEvent {
   data: string;
 }
 
+export interface BridgeCostsEvent {
+  event: "costs";
+  data: CostSummary;
+}
+
+export interface BridgeCommandEvent {
+  event: "command";
+  heard: string;
+  did: string;
+  route: string;
+  kind: CommandKind;
+  ms: number;
+  cost: number;
+  success: boolean;
+  error?: string;
+}
+
 export type BridgeEvent =
+  | BridgeCostsEvent
+  | BridgeCommandEvent
   | BridgeStateEvent
   | BridgeAudioLevelEvent
   | BridgeLogEvent

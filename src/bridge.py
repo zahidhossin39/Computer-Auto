@@ -127,7 +127,10 @@ class StdioBridge:
 
     def emit_state(self, state: str, text: str, detail: str = "") -> None:
         self._current_state = (state, text, detail)
-        self.emit({"event": "state", "state": state, "text": text, "detail": detail})
+        # The On/Off key follows the listening session, not the mic: the mic is briefly off
+        # while a command runs, but the session is still on.
+        self.emit({"event": "state", "state": state, "text": text, "detail": detail,
+                   "continuous": bool(getattr(self.daemon, "continuous", False))})
 
     def emit_audio_level(self, level: float) -> None:
         try:

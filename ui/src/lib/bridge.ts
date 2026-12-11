@@ -157,6 +157,31 @@ let browserMicTimer: number | null = null;
 let browserDownloadTimer: number | null = null;
 let browserSettings: AppSettings = { ...DEFAULT_SETTINGS };
 
+// Browser preview only: a pretend cost history so the Receipts screen can be designed without
+// the desktop app. The real numbers come from the Python ledger (src/costs.py).
+const browserCosts = (() => {
+  const days = [0.021, 0.004, 0, 0.012, 0.033, 0.008, 0.002, 0.017, 0.026, 0, 0.006, 0.041, 0.013].map((total, i, arr) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (arr.length - i));
+    return { day: d.toISOString().slice(0, 10), total, calls: Math.round(6 + total * 700), vision: total * 0.8, jev: total * 0.15, speech: total * 0.05 };
+  }).filter((d) => d.total > 0);
+  return { session: 0, session_calls: 0, today: 0.0062, days };
+})();
+let browserContinuous = false;
+
+function browserCostSummary() {
+  const today = new Date().toISOString().slice(0, 10);
+  const t = browserCosts.today;
+  const days = [...browserCosts.days, { day: today, total: t, calls: 9 + browserCosts.session_calls, vision: t * 0.8, jev: t * 0.15, speech: t * 0.05 }];
+  return {
+    session: browserCosts.session, session_calls: browserCosts.session_calls,
+    session_by_service: { vision: browserCosts.session * 0.85, jev: browserCosts.session * 0.15, speech: 0 },
+    today: t, today_by_service: { vision: t * 0.8, jev: t * 0.15, speech: t * 0.05 },
+    all_time: days.reduce((a, d) => a + d.total, 0), first_day: days[0].day,
+    days_used: days.length, days_since_first: 14, days,
+  };
+}
+
 function emitBrowser(ev: BridgeEvent) {
   browserListeners.forEach((fn) => fn(ev));
 }
@@ -192,6 +217,7 @@ export async function getInitialState(): Promise<void> {
     });
     emitBrowser({ event: "settings", data: { ...browserSettings } });
     emitBrowser({ event: "intents", data: DEFAULT_INTENTS });
+    emitBrowser({ event: "costs", data: browserCostSummary() });
     emitBrowser({
       event: "log",
       line: "Computer-Auto v2.5 initialized in preview mode",
@@ -259,6 +285,16 @@ export async function runCommand(text: string): Promise<void> {
 
     setTimeout(() => {
       browserState = "ready";
+      const cost = isTier1 ? 0 : 0.0012;
+      browserCosts.session += cost;
+      browserCosts.today += cost;
+      browserCosts.session_calls += isTier1 ? 0 : 2;
+      emitBrowser({
+        event: "command", heard: trimmed, did: isTier1 ? `Ran “${trimmed}”` : "Worked it out on screen and learned it",
+        route: isTier1 ? "keyword" : "vision", kind: isTier1 ? "done" : "learned", ms: isTier1 ? 80 : 1900,
+        cost, success: true,
+      });
+      if (cost) emitBrowser({ event: "costs", data: browserCostSummary() });
       emitBrowser({
         event: "log",
         line: isTier1
@@ -282,6 +318,7 @@ export async function toggleMic(): Promise<void> {
     return;
   }
 
+  browserContinuous = !browserContinuous;
   if (browserState === "listening") {
     browserState = "ready";
     if (browserMicTimer) {
@@ -294,6 +331,7 @@ export async function toggleMic(): Promise<void> {
       state: "ready",
       text: "Microphone stopped.",
       detail: "Idle",
+      continuous: browserContinuous,
     });
   } else {
     browserState = "listening";
@@ -302,6 +340,7 @@ export async function toggleMic(): Promise<void> {
       state: "listening",
       text: "Listening... speak your command",
       detail: "Audio capture active",
+      continuous: browserContinuous,
     });
     browserMicTimer = window.setInterval(() => {
       const level = Math.min(1, Math.max(0.08, Math.random() * 0.85));
@@ -588,7 +627,16 @@ export async function clearQueue(): Promise<void> {
   });
 }
 
-let browserLearned: LearnedCommand[] = [];
+// Preview-only sample tricks, so the Learned tab can be checked without the app.
+let browserLearned: LearnedCommand[] = [
+  { id: "l1", name: "auto_click_on_custom_feed", description: "", triggers: ["click on custom feed", "open custom feed"],
+    steps: [{ type: "focus_window", target: "Chrome" }, { type: "click_element", target: "Custom feed" }],
+    source_event_ids: [], created_at: "2026-12-09T10:00:00", uses: 4, enabled: true, suggested: false },
+  { id: "l2", name: "auto_mute_the_tab", description: "", triggers: ["mute the tab"],
+    steps: [{ type: "hotkey", keys: ["ctrl", "m"] }], source_event_ids: [], created_at: "2026-12-10T10:00:00", uses: 1, enabled: false, suggested: false },
+  { id: "l3", name: "open_github_issues", description: "Auto-suggested from 3 successful runs of 'open my issues'", triggers: ["open my issues"],
+    steps: [{ type: "open_url", target: "https://github.com/issues" }], source_event_ids: [], created_at: "2026-12-11T09:00:00", uses: 0, enabled: false, suggested: true },
+];
 
 export async function listLearned(): Promise<void> {
   if (isTauriEnv()) {
