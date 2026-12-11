@@ -6,7 +6,7 @@ export type MascotState =
   | "guardrail"
   | "error";
 
-export type NavTab = "counter" | "menu" | "learned" | "receipts" | "settings";
+export type NavTab = "home" | "menu" | "learned" | "costs" | "settings";
 
 export interface CostDay {
   day: string; // ISO date

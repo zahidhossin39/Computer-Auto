@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Keyboard } from "lucide-react";
 import type { AppSettings } from "../../types";
 import { isTypingKey, keyFromEvent, validShortcut } from "../../lib/keys";
-import { Button, Kbd, Paper, Row, Segmented, SlipTitle } from "./kit";
+import { Button, Kbd, Card, Row, Segmented, CardTitle } from "./kit";
 
 interface Props {
   settings: AppSettings;
@@ -55,28 +55,29 @@ export function ShortcutCard({ settings, onSave }: Props) {
   };
 
   return (
-    <Paper className="p-5">
-      <SlipTitle
-        title="Listening shortcut"
-        hint="Works anywhere on your computer, even when this window is hidden."
-        right={<Keyboard className="w-5 h-5 text-ink-soft" aria-hidden />}
-      />
-      <div className="flex items-center gap-3 flex-wrap mt-3">
-        <Kbd big active={capturing}>{capturing ? "Press a key…" : label}</Kbd>
-        <Segmented<1 | 2> label="How many taps" value={taps} onChange={setTaps} options={[[1, "Single tap"], [2, "Double tap"]]} />
-        {capturing ? (
-          <Button tone="ghost" onClick={() => setCapturing(false)}>Cancel</Button>
-        ) : (
-          <Button tone="gum" onClick={() => { setNote(null); setCapturing(true); }}>Change key</Button>
-        )}
-      </div>
-      <p className="text-[12.5px] text-ink-soft mt-3" aria-live="polite">
-        {note ??
-          (taps === 2
-            ? `Double-tap ${label} to start listening; one tap stops it.`
-            : `Tap ${label} to start listening, tap again to stop.`)}
-      </p>
-      <div className="mt-4">
+    <Card className="px-5 pt-4 pb-2">
+      <CardTitle title="Listening shortcut" hint="Works anywhere on your computer, even when this window is hidden." />
+      <div className="mt-2">
+        <Row title="Key" hint={capturing ? "Press the key you want. Esc cancels." : "Click to pick a different key."}>
+          <button
+            type="button"
+            onClick={() => { setNote(null); setCapturing((c) => !c); }}
+            className={`h-9 min-w-[104px] px-3 rounded-xl text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 ${capturing ? "bg-butter text-butter-ink" : "bg-side"}`}
+            style={{ boxShadow: "0 2px 0 var(--line)" }}
+          >
+            <Keyboard className="w-4 h-4" aria-hidden />
+            {capturing ? "Press a key…" : label}
+          </button>
+        </Row>
+        <Row title="Taps">
+          <Segmented<1 | 2> label="How many taps" value={taps} onChange={setTaps} options={[[1, "Single"], [2, "Double"]]} />
+        </Row>
+        <p className="text-[12.5px] text-ink-soft -mt-1 pb-3" aria-live="polite">
+          {note ??
+            (taps === 2
+              ? `Double-tap ${label} to start listening; one tap stops it.`
+              : `Tap ${label} to start listening, tap again to stop.`)}
+        </p>
         <Row title="Stop everything" hint="Stops the current task and turns listening off.">
           <Kbd>Esc</Kbd>
         </Row>
@@ -87,6 +88,6 @@ export function ShortcutCard({ settings, onSave }: Props) {
           </Button>
         </Row>
       </div>
-    </Paper>
+    </Card>
   );
 }

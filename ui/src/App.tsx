@@ -1,15 +1,13 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { OctagonX } from "lucide-react";
-import { RobotMascot3D } from "./components/RobotMascot3D";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FloatingOverlay } from "./components/FloatingOverlay";
 import { extractMascotCustomization } from "./components/mascotRig";
-import { ShopHeader } from "./components/shop/ShopHeader";
-import { CounterView } from "./components/shop/CounterView";
-import { MenuView } from "./components/shop/MenuView";
-import { LearnedView } from "./components/shop/LearnedView";
-import { ReceiptsView } from "./components/shop/ReceiptsView";
-import { SettingsView } from "./components/shop/SettingsView";
-import { Button } from "./components/shop/kit";
+import { Sidebar, WindowButtons, type WindowControls } from "./components/studio/Sidebar";
+import { HomeView } from "./components/studio/HomeView";
+import { MenuView } from "./components/studio/MenuView";
+import { LearnedView } from "./components/studio/LearnedView";
+import { CostsView } from "./components/studio/CostsView";
+import { SettingsView } from "./components/studio/SettingsView";
+import { Button } from "./components/studio/kit";
 import {
   approveLearned,
   cancelDownload,
@@ -66,7 +64,7 @@ export function App() {
     return <FloatingOverlay />;
   }
 
-  const [tab, setTab] = useState<NavTab>("counter");
+  const [tab, setTab] = useState<NavTab>("home");
   const [mascotState, setMascotState] = useState<MascotState>("ready");
   const [statusText, setStatusText] = useState("Mochi is ready.");
   const [audioLevel, setAudioLevel] = useState(0);
@@ -204,7 +202,7 @@ export function App() {
     await saveSettings({ theme: next });
   };
   const run = async (text: string) => {
-    if (tab !== "counter") setTab("counter");
+    if (tab !== "home") setTab("home");
     await runCommand(text);
   };
   const handleCheckUpdate = async () => {
@@ -232,131 +230,115 @@ export function App() {
     }
   };
 
-  const customization = extractMascotCustomization(settings);
+  // Memoized so the 3D Mochi only re-applies colors when they really change.
+  const customization = useMemo(
+    () => extractMascotCustomization(settings),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settings.mascot_preset, settings.mascot_body_color, settings.mascot_trim_color, settings.mascot_cup_color, settings.mascot_show_cap, settings.mascot_show_cup]
+  );
+  const onToggle = useCallback(() => void toggleMic(), []);
   const suggestions = learned.filter((c) => !c.enabled && c.suggested === true).length;
 
+  const win: WindowControls = {
+    compact,
+    onToggleCompact: () => void toggleCompact(),
+    pinned,
+    onTogglePin: () => void togglePin(),
+    theme,
+    onToggleTheme: () => void toggleTheme(),
+    onMinimize: () => void minimizeWin(),
+    onClose: () => void closeWin(),
+  };
+
   return (
-    <div className="shop h-screen w-screen flex flex-col overflow-hidden select-none">
-      <ShopHeader
+    <div className="studio h-screen w-screen flex overflow-hidden select-none">
+      <Sidebar
         tab={tab}
         onTab={setTab}
+        window={win}
+        state={mascotState}
+        statusText={statusText}
+        audioLevel={audioLevel}
+        listening={listening}
+        customization={customization}
+        shortcutLabel={settings.hotkey_label || "Left Ctrl"}
+        shortcutTaps={settings.hotkey_taps ?? 2}
         today={costs?.today ?? 0}
+        allTime={costs?.all_time ?? 0}
         learnedBadge={suggestions}
-        compact={compact}
-        onToggleCompact={() => void toggleCompact()}
-        pinned={pinned}
-        onTogglePin={() => void togglePin()}
-        theme={theme}
-        onToggleTheme={() => void toggleTheme()}
-        onMinimize={() => void minimizeWin()}
-        onClose={() => void closeWin()}
-      />
+        onToggle={onToggle}
+        onPanic={() => void triggerPanic()}
+        onConfirmGuardrail={(ok) => void confirmGuardrail(ok)}
+      >
+        <p className="text-[12.5px] text-center text-ink-soft truncate -mt-1" title={statusText} aria-live="polite">{statusText}</p>
+        <form
+          onSubmit={(e: React.FormEvent) => {
+            e.preventDefault();
+            const t = miniInput.trim();
+            if (!t) return;
+            setMiniInput("");
+            void runCommand(t);
+          }}
+          className="flex items-center gap-1.5 h-11 pl-3.5 pr-1 rounded-full bg-card ring-[1.5px] ring-inset ring-line focus-within:ring-ink-soft"
+        >
+          <input
+            value={miniInput}
+            onChange={(e) => setMiniInput(e.target.value)}
+            placeholder="Type a command…"
+            aria-label="Type a command"
+            className="flex-1 min-w-0 bg-transparent text-[13.5px] outline-none placeholder:text-ink-soft"
+          />
+          <Button tone="ink" size="sm" type="submit" disabled={!miniInput.trim()}>Do it</Button>
+        </form>
+      </Sidebar>
 
-      {compact ? (
-        <main className="flex-1 min-h-0 flex flex-col items-center gap-3 px-4 pb-4">
-          <div className="w-full flex-1 min-h-[140px] rounded-2xl bg-counter">
-            <RobotMascot3D state={mascotState} audioLevel={audioLevel} theme={theme} compact customization={customization} onClick={() => void toggleMic()} />
+      {!compact && (
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div data-tauri-drag-region className="h-11 shrink-0 flex items-center justify-end px-3">
+            <WindowButtons {...win} />
           </div>
-          <p className="w-full text-[12.5px] text-center truncate" title={statusText} aria-live="polite">{statusText}</p>
-          {mascotState === "guardrail" && (
-            <div role="alert" className="w-full flex items-center gap-2 rounded-2xl bg-butter text-[#3a2e6b] p-2.5">
-              <span className="flex-1 text-[12.5px] font-bold">Mochi needs your OK</span>
-              <Button tone="ink" size="sm" onClick={() => void confirmGuardrail(true)}>Yes</Button>
-              <Button tone="ghost" size="sm" className="!text-[#3a2e6b]" onClick={() => void confirmGuardrail(false)}>Cancel</Button>
-            </div>
-          )}
-          <div className="w-full flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void toggleMic()}
-              aria-pressed={listening}
-              className="flex-1 h-11 rounded-full font-display text-[18px] text-[#3a2e6b]"
-              style={{ background: listening ? "var(--gum)" : "var(--butter)", boxShadow: listening ? "none" : "0 4px 0 var(--butter-deep)" }}
-            >
-              {listening ? "ON" : "OFF"}
-            </button>
-            <button
-              type="button"
-              onClick={() => void triggerPanic()}
-              aria-label="Stop everything (Esc)"
-              title="Stop everything (Esc)"
-              className="w-11 h-11 rounded-full flex items-center justify-center text-danger bg-paper"
-            >
-              <OctagonX className="w-5 h-5" />
-            </button>
-          </div>
-          <form
-            onSubmit={(e: React.FormEvent) => {
-              e.preventDefault();
-              const t = miniInput.trim();
-              if (!t) return;
-              setMiniInput("");
-              void runCommand(t);
-            }}
-            className="w-full flex items-center gap-1.5 rounded-full pl-3.5 pr-1 py-1 bg-paper border-[1.5px] border-line focus-within:border-ink"
-          >
-            <input
-              value={miniInput}
-              onChange={(e) => setMiniInput(e.target.value)}
-              placeholder="Type a command…"
-              aria-label="Type a command"
-              className="flex-1 min-w-0 bg-transparent text-[13px] focus:outline-none placeholder:text-ink-soft"
-            />
-            <Button tone="ink" size="sm" type="submit" disabled={!miniInput.trim()}>Go</Button>
-          </form>
-        </main>
-      ) : (
-        <main className="flex-1 min-h-0 flex flex-col">
-          {tab === "counter" && (
-            <CounterView
-              state={mascotState}
-              statusText={statusText}
-              audioLevel={audioLevel}
-              listening={listening}
-              theme={theme}
-              customization={customization}
-              lines={lines}
-              sessionCost={costs?.session ?? 0}
-              queue={queue}
-              shortcutLabel={settings.hotkey_label || "Left Ctrl"}
-              shortcutTaps={settings.hotkey_taps ?? 2}
-              onToggle={() => void toggleMic()}
-              onPanic={() => void triggerPanic()}
-              onRun={(t) => void run(t)}
-              onConfirmGuardrail={(ok) => void confirmGuardrail(ok)}
-              onRemoveQueued={(id) => void removeQueued(id)}
-              onClearQueue={() => void clearQueue()}
-              onOpenShortcuts={() => setTab("settings")}
-            />
-          )}
-          {tab === "menu" && <MenuView intents={intents} onRun={(t) => void run(t)} />}
-          {tab === "learned" && (
-            <LearnedView
-              commands={learned}
-              mcpConfig={mcpConfig}
-              onApprove={(id) => void approveLearned(id)}
-              onToggle={(id, on) => void toggleLearned(id, on)}
-              onDelete={(id) => void deleteLearned(id)}
-              onRefresh={() => {
-                void listLearned();
-                void getMcpConfig();
-              }}
-            />
-          )}
-          {tab === "receipts" && <ReceiptsView costs={costs} />}
-          {tab === "settings" && (
-            <SettingsView
-              settings={settings}
-              downloadProgress={downloadProgress}
-              updateStatus={updateStatus}
-              onSaveSettings={saveAndApply}
-              onDownloadModel={() => void downloadModel()}
-              onCancelDownload={() => void cancelDownload()}
-              onCheckUpdate={() => void handleCheckUpdate()}
-              onInstallUpdate={() => void handleInstallUpdate()}
-            />
-          )}
-        </main>
+          <main className={`flex-1 min-h-0 px-7 pb-6 ${tab === "home" ? "flex flex-col" : "overflow-y-auto"}`}>
+            {tab === "home" && (
+              <HomeView
+                statusText={statusText}
+                listening={listening}
+                lines={lines}
+                today={costs?.today ?? 0}
+                queue={queue}
+                onRun={(t) => void run(t)}
+                onRemoveQueued={(id) => void removeQueued(id)}
+                onClearQueue={() => void clearQueue()}
+              />
+            )}
+            {tab === "menu" && <MenuView intents={intents} onRun={(t) => void run(t)} />}
+            {tab === "learned" && (
+              <LearnedView
+                commands={learned}
+                mcpConfig={mcpConfig}
+                onApprove={(id) => void approveLearned(id)}
+                onToggle={(id, on) => void toggleLearned(id, on)}
+                onDelete={(id) => void deleteLearned(id)}
+                onRefresh={() => {
+                  void listLearned();
+                  void getMcpConfig();
+                }}
+              />
+            )}
+            {tab === "costs" && <CostsView costs={costs} />}
+            {tab === "settings" && (
+              <SettingsView
+                settings={settings}
+                downloadProgress={downloadProgress}
+                updateStatus={updateStatus}
+                onSaveSettings={saveAndApply}
+                onDownloadModel={() => void downloadModel()}
+                onCancelDownload={() => void cancelDownload()}
+                onCheckUpdate={() => void handleCheckUpdate()}
+                onInstallUpdate={() => void handleInstallUpdate()}
+              />
+            )}
+          </main>
+        </div>
       )}
     </div>
   );

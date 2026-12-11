@@ -305,7 +305,7 @@ function PriceTag({ prompt, completion }: { prompt?: string | null; completion?:
   return (
     <span
       title="Price per million words-pieces in / out"
-      className={`shrink-0 px-1.5 py-[1px] rounded-[4px] text-[10.5px] font-bold ${cost.isFree ? "bg-mint text-[#1f3d33]" : "bg-butter text-[#3a2e6b]"}`}
+      className={`shrink-0 px-1.5 py-[1px] rounded-[4px] text-[10.5px] font-bold ${cost.isFree ? "bg-sage-soft text-sage" : "bg-butter text-ink"}`}
     >
       {cost.label}
     </span>
@@ -366,7 +366,7 @@ export function ModelPicker({ label, hint, value, models, mode, loading = false,
         <span className="text-[11px] text-ink-soft">{isLive ? `${models.length} available` : "saved list"}</span>
         {onRefresh && (
           <button type="button" onClick={onRefresh} disabled={loading} aria-label="Reload the model list" title="Reload the model list"
-            className="ml-auto w-7 h-7 rounded-full flex items-center justify-center text-ink-soft hover:bg-wall disabled:opacity-45">
+            className="ml-auto w-7 h-7 rounded-full flex items-center justify-center text-ink-soft hover:bg-canvas disabled:opacity-45">
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
           </button>
         )}
@@ -377,18 +377,18 @@ export function ModelPicker({ label, hint, value, models, mode, loading = false,
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-wall text-left hover:brightness-[0.98]"
+        className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-canvas text-left hover:brightness-[0.98]"
       >
         <span className="min-w-0 flex-1">
           <span className="block text-[13.5px] font-semibold truncate">{selected ? selected.name : value || "Pick a model"}</span>
-          <span className="block text-[11.5px] font-till text-ink-soft truncate">{value}</span>
+          <span className="block text-[11.5px] font-mono text-ink-soft truncate">{value}</span>
         </span>
         {selected && <PriceTag prompt={selected.pricing_prompt} completion={selected.pricing_completion} />}
         <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full mt-1.5 z-40 rounded-2xl bg-paper p-2.5 shadow-[0_12px_32px_rgb(var(--shadow)/0.22)] ring-1 ring-line">
+        <div className="absolute left-0 right-0 top-full mt-1.5 z-40 rounded-2xl bg-card p-2.5 shadow-[0_12px_32px_rgb(var(--shadow)/0.22)] ring-1 ring-line">
           <div className="flex items-center gap-2">
             <label className="relative flex-1">
               <Search className="w-3.5 h-3.5 text-ink-soft absolute left-3 top-1/2 -translate-y-1/2" aria-hidden />
@@ -399,22 +399,22 @@ export function ModelPicker({ label, hint, value, models, mode, loading = false,
                 placeholder="Search, or paste a model ID"
                 aria-label="Search models"
                 autoFocus
-                className="w-full h-9 pl-8 pr-3 rounded-full bg-wall text-[13px] outline-none"
+                className="w-full h-9 pl-8 pr-3 rounded-full bg-canvas text-[13px] outline-none"
               />
             </label>
             <button
               type="button"
               aria-pressed={capableOnly}
               onClick={() => setCapableOnly((c) => !c)}
-              className={`h-9 px-3 rounded-full text-[12px] font-semibold shrink-0 ${capableOnly ? "bg-ink text-paper" : "bg-wall text-ink"}`}
+              className={`h-9 px-3 rounded-full text-[12px] font-semibold shrink-0 ${capableOnly ? "bg-ink text-on-ink" : "bg-canvas text-ink"}`}
             >
               {mode === "vision" ? "Can see screens" : "Can hear"}
             </button>
           </div>
           <div role="listbox" aria-label={label} className="max-h-64 overflow-y-auto mt-2 pr-1">
             {typed && !exact && (
-              <button type="button" onClick={() => pick(typed)} className="w-full text-left px-3 py-2 rounded-xl text-[12.5px] font-semibold bg-wall hover:brightness-95 mb-1">
-                Use <span className="font-till">{typed}</span>
+              <button type="button" onClick={() => pick(typed)} className="w-full text-left px-3 py-2 rounded-xl text-[12.5px] font-semibold bg-canvas hover:brightness-95 mb-1">
+                Use <span className="font-mono">{typed}</span>
               </button>
             )}
             {groups.length === 0 ? (
@@ -422,7 +422,7 @@ export function ModelPicker({ label, hint, value, models, mode, loading = false,
             ) : (
               groups.map((g) => (
                 <div key={g.provider}>
-                  <div className="sticky top-0 bg-paper px-2 pt-2 pb-1 text-[11px] font-bold text-ink-soft">{g.provider}</div>
+                  <div className="sticky top-0 bg-card px-2 pt-2 pb-1 text-[11px] font-bold text-ink-soft">{g.provider}</div>
                   {g.items.map((m) => {
                     const on = m.id === value;
                     const ctx = formatContext(m.context_length);
@@ -433,14 +433,14 @@ export function ModelPicker({ label, hint, value, models, mode, loading = false,
                         role="option"
                         aria-selected={on}
                         onClick={() => pick(m.id)}
-                        className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left ${on ? "bg-wall" : "hover:bg-wall"}`}
+                        className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left ${on ? "bg-canvas" : "hover:bg-canvas"}`}
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block text-[13px] font-semibold truncate">{m.name}</span>
-                          <span className="block text-[11px] font-till text-ink-soft truncate">{m.id}{ctx ? ` · ${ctx} memory` : ""}</span>
+                          <span className="block text-[11px] font-mono text-ink-soft truncate">{m.id}{ctx ? ` · ${ctx} memory` : ""}</span>
                         </span>
                         <PriceTag prompt={m.pricing_prompt} completion={m.pricing_completion} />
-                        {on && <Check className="w-4 h-4 shrink-0 text-mint-deep" aria-hidden />}
+                        {on && <Check className="w-4 h-4 shrink-0 text-sage" aria-hidden />}
                       </button>
                     );
                   })}

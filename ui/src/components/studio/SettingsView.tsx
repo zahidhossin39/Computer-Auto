@@ -1,13 +1,12 @@
-// Settings, in the corner shop style. Every change saves by itself.
+// Settings, in the studio style. Every change saves by itself.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Download, Eye, EyeOff, Loader2, PlugZap, RefreshCw, RotateCcw, XCircle } from "lucide-react";
 import { listModels, testConnection } from "../../lib/bridge";
-import { RobotMascot3D } from "../RobotMascot3D";
 import { DEFAULT_MASCOT_CUSTOMIZATION, MASCOT_PRESETS } from "../mascotRig";
 import type { AppSettings, ConnectionTestResult, DownloadProgress, ModelInfo, UpdateStatus } from "../../types";
 import { FALLBACK_MODELS, ModelPicker } from "./ModelPicker";
 import { ShortcutCard } from "./ShortcutCard";
-import { Button, Paper, Row, Segmented, SlipTitle, Switch, Tag } from "./kit";
+import { Button, Card, CardTitle, PageTitle, Row, Segmented, Switch, Tag } from "./kit";
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -77,7 +76,7 @@ function detectPreset(baseUrl: string, model: string): ProviderPresetId {
   return "custom";
 }
 
-const inputCls = "w-full h-10 px-3.5 rounded-xl bg-wall text-[13.5px] outline-none placeholder:text-ink-soft";
+const inputCls = "w-full h-10 px-3.5 rounded-xl bg-canvas text-[13.5px] outline-none placeholder:text-ink-soft";
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
@@ -402,7 +401,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const colorField = (label: string, value: string, set: (v: string) => void, key: keyof AppSettings) => (
-    <label className="flex items-center gap-2.5 h-10 pl-1.5 pr-3 rounded-full bg-wall cursor-pointer">
+    <label className="flex items-center gap-2.5 h-10 pl-1.5 pr-3 rounded-full bg-canvas cursor-pointer">
       <input
         type="color"
         value={value}
@@ -414,37 +413,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         }}
         className="w-7 h-7 rounded-full cursor-pointer bg-transparent border-0 p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
       />
-      <span className="text-[12.5px] font-semibold">{label}</span>
+      <span className="text-[12.5px] font-bold">{label}</span>
     </label>
   );
 
   const busyUpdate = updateStatus.status === "checking" || updateStatus.status === "downloading";
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6">
+    <div>
+      <PageTitle title="Settings" sub="Changes save by themselves." />
       <div aria-live="polite" className="fixed bottom-5 right-5 z-50">
         {(saving || toast) && (
-          <span className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-ink text-paper text-[12.5px] font-semibold shadow-[0_6px_18px_rgb(var(--shadow)/0.25)]">
+          <span className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-ink text-on-ink text-[12.5px] font-bold shadow-[0_6px_18px_rgb(var(--shadow)/0.25)]">
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
             {saving ? "Saving…" : "Saved"}
           </span>
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start max-w-[1100px] mx-auto">
-        <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+        <div className="flex flex-col gap-3">
           <ShortcutCard settings={settings} onSave={(patch) => void onSaveSettings(patch)} />
 
           {/* Cloud AI: the paid part. */}
-          <Paper className="p-5">
-            <SlipTitle
+          <Card className="p-5">
+            <CardTitle
               title="Cloud AI"
               hint="Used only when Mochi has to look at your screen or understand loose phrasing. Everything else runs on this PC for free."
               right={settings.has_api_key ? <Tag tone="free">CONNECTED</Tag> : <Tag tone="warn">NEEDS A KEY</Tag>}
             />
 
             <div className="mt-3">
-              <div className="text-[14px] font-semibold mb-1.5">Provider</div>
+              <div className="text-[14px] font-bold mb-1.5">Provider</div>
               <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Provider">
                 {PROVIDER_PRESETS.map((p) => (
                   <button
@@ -454,7 +454,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     aria-checked={presetId === p.id}
                     title={p.hint}
                     onClick={() => handleSelectPreset(p)}
-                    className={`h-8 px-3.5 rounded-full text-[12.5px] font-semibold ${presetId === p.id ? "bg-ink text-paper" : "bg-wall hover:brightness-95"}`}
+                    className={`h-8 px-3.5 rounded-full text-[12.5px] font-bold ${presetId === p.id ? "bg-ink text-on-ink" : "bg-canvas hover:brightness-95"}`}
                   >
                     {p.label}
                   </button>
@@ -463,7 +463,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <label className="block mt-4">
-              <span className="block text-[14px] font-semibold mb-1.5">API key</span>
+              <span className="block text-[14px] font-bold mb-1.5">API key</span>
               <span className="relative block">
                 <input
                   type={showKey ? "text" : "password"}
@@ -482,13 +482,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     if (val) void persistSettings({ vision_api_key: val, openrouter_api_key: val }, true);
                   }}
                   placeholder={settings.has_api_key ? settings.masked_key || "Saved" : "Paste your key here"}
-                  className={`${inputCls} pr-11 font-till`}
+                  className={`${inputCls} pr-11 font-mono`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowKey((s) => !s)}
                   aria-label={showKey ? "Hide key" : "Show key"}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-ink-soft hover:bg-paper"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-ink-soft hover:bg-card"
                 >
                   {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -496,12 +496,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
 
             <div className="flex items-center gap-2 mt-3 flex-wrap">
-              <Button tone="gum" size="sm" onClick={() => void handleTestConnection()} disabled={testingConn}>
+              <Button tone="lilac" size="sm" onClick={() => void handleTestConnection()} disabled={testingConn}>
                 {testingConn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <PlugZap className="w-3.5 h-3.5" />}
                 {testingConn ? "Checking…" : "Check it works"}
               </Button>
               {connResult && (
-                <span className={`inline-flex items-center gap-1.5 text-[12.5px] font-semibold min-w-0 ${connResult.ok ? "text-mint-deep" : "text-danger"}`}>
+                <span className={`inline-flex items-center gap-1.5 text-[12.5px] font-bold min-w-0 ${connResult.ok ? "text-sage" : "text-danger"}`}>
                   {connResult.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />}
                   <span className="truncate">{connResult.message}</span>
                 </span>
@@ -539,15 +539,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={maxSteps}
                     aria-label="Most steps per task"
                     onChange={(e) => { const v = Number(e.target.value); setMaxSteps(v); scheduleAutoSave({ max_vision_steps: v }); }}
-                    className="w-28 accent-[var(--gum-deep)] cursor-pointer"
+                    className="w-28 accent-[var(--lilac-ink)] cursor-pointer"
                   />
-                  <span className="w-6 text-right font-till font-bold tabular">{maxSteps}</span>
+                  <span className="w-6 text-right font-mono font-bold tabular">{maxSteps}</span>
                 </span>
               </Row>
             </div>
 
             <details className="mt-2 group">
-              <summary className="cursor-pointer text-[12.5px] font-semibold text-ink-soft py-1 select-none">Server address (for custom or local AI)</summary>
+              <summary className="cursor-pointer text-[12.5px] font-bold text-ink-soft py-1 select-none">Server address (for custom or local AI)</summary>
               <input
                 type="text"
                 value={baseUrl}
@@ -560,17 +560,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   scheduleAutoSave({ vision_api_base: next });
                 }}
                 onBlur={() => void persistSettings({ vision_api_base: baseUrl })}
-                className={`${inputCls} font-till mt-2`}
+                className={`${inputCls} font-mono mt-2`}
               />
             </details>
-          </Paper>
+          </Card>
 
           {/* Hearing */}
-          <Paper className="p-5">
-            <SlipTitle
+          <Card className="p-5">
+            <CardTitle
               title="Hearing"
               hint="How Mochi turns your voice into text."
-              right={settings.has_local_model ? <Tag tone="free">ON THIS PC</Tag> : <Tag tone="plain">NOT DOWNLOADED</Tag>}
+              right={settings.has_local_model ? <Tag tone="free">ON THIS PC</Tag> : <Tag tone="skip">NOT DOWNLOADED</Tag>}
             />
             <div className="mt-3">
               <Segmented<"parakeet" | "cloud">
@@ -604,10 +604,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div>
                   <div className="flex justify-between text-[12.5px] mb-1.5">
                     <span className="text-ink-soft truncate">{downloadProgress.stage || "Downloading…"}</span>
-                    <span className="font-till font-bold tabular">{downloadPct}%</span>
+                    <span className="font-mono font-bold tabular">{downloadPct}%</span>
                   </div>
-                  <div className="h-2.5 rounded-full bg-wall overflow-hidden" role="progressbar" aria-valuenow={downloadPct} aria-valuemin={0} aria-valuemax={100} aria-label="Download progress">
-                    <div className="h-full bg-mint-deep transition-[width] duration-300" style={{ width: `${downloadPct}%` }} />
+                  <div className="h-2.5 rounded-full bg-canvas overflow-hidden" role="progressbar" aria-valuenow={downloadPct} aria-valuemin={0} aria-valuemax={100} aria-label="Download progress">
+                    <div className="h-full bg-sage transition-[width] duration-300" style={{ width: `${downloadPct}%` }} />
                   </div>
                   <Button tone="danger" size="sm" className="mt-2" onClick={onCancelDownload}>Cancel download</Button>
                 </div>
@@ -618,37 +618,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </Button>
               )}
             </div>
-          </Paper>
+          </Card>
         </div>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3">
           {/* Mochi's look */}
-          <Paper className="p-5">
-            <SlipTitle
+          <Card className="p-5">
+            <CardTitle
               title="Mochi’s look"
-              hint="Changes here show up on the counter and on the floating Mochi."
+              hint="Watch Mochi in the sidebar: changes show up there and on the floating Mochi."
               right={
                 <Button tone="ghost" size="sm" onClick={resetLook}>
                   <RotateCcw className="w-3.5 h-3.5" /> Reset
                 </Button>
               }
             />
-            <div className="h-56 rounded-2xl bg-counter mt-3 relative overflow-hidden">
-              <RobotMascot3D
-                state="ready"
-                compact
-                audioLevel={0}
-                theme={settings.theme}
-                customization={{
-                  preset: mascotPreset,
-                  bodyColor: mascotBodyColor,
-                  trimColor: mascotTrimColor,
-                  cupColor: mascotCupColor,
-                  showCap: mascotShowCap,
-                  showCup: mascotShowCup,
-                }}
-              />
-            </div>
             <div className="flex flex-wrap gap-1.5 mt-4" role="radiogroup" aria-label="Colors">
               {MASCOT_PRESETS.map((p) => (
                 <button
@@ -663,11 +647,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setMascotCupColor(p.cupColor);
                     void persistSettings({ mascot_preset: p.id, mascot_body_color: p.bodyColor, mascot_trim_color: p.trimColor, mascot_cup_color: p.cupColor });
                   }}
-                  className={`flex items-center gap-2 h-9 pl-1.5 pr-3.5 rounded-full text-[12.5px] font-semibold ${mascotPreset === p.id ? "bg-ink text-paper" : "bg-wall hover:brightness-95"}`}
+                  className={`flex items-center gap-2 h-9 pl-1.5 pr-3.5 rounded-full text-[12.5px] font-bold ${mascotPreset === p.id ? "bg-ink text-on-ink" : "bg-canvas hover:brightness-95"}`}
                 >
                   <span className="flex -space-x-1.5" aria-hidden>
-                    <span className="w-6 h-6 rounded-full ring-2 ring-paper" style={{ background: p.bodyColor }} />
-                    <span className="w-6 h-6 rounded-full ring-2 ring-paper" style={{ background: p.trimColor }} />
+                    <span className="w-6 h-6 rounded-full ring-2 ring-card" style={{ background: p.bodyColor }} />
+                    <span className="w-6 h-6 rounded-full ring-2 ring-card" style={{ background: p.trimColor }} />
                   </span>
                   {p.label}
                 </button>
@@ -686,11 +670,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <Switch checked={mascotShowCup} label="Show the drink cup" onChange={(v) => { setMascotShowCup(v); void persistSettings({ mascot_show_cup: v }); }} />
               </Row>
             </div>
-          </Paper>
+          </Card>
 
           {/* Window */}
-          <Paper className="p-5">
-            <SlipTitle title="Window" />
+          <Card className="p-5">
+            <CardTitle title="Window" />
             <Row title="Floating Mochi" hint="A small Mochi that stays on top of other apps. Drag it anywhere.">
               <Switch checked={overlayEnabled} label="Floating Mochi" onChange={(v) => { setOverlayEnabled(v); void persistSettings({ overlay_enabled: v }); }} />
             </Row>
@@ -707,11 +691,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Row title="Keep this window on top" hint="Stays above other windows while you work.">
               <Switch checked={alwaysOnTop} label="Keep this window on top" onChange={(v) => { setAlwaysOnTop(v); void persistSettings({ always_on_top: v }); }} />
             </Row>
-          </Paper>
+          </Card>
 
           {/* Updates */}
-          <Paper className="p-5">
-            <SlipTitle title="Updates" hint={<>You have version <span className="font-till font-bold">{settings.app_version || "2.5.1"}</span>.</>} />
+          <Card className="p-5">
+            <CardTitle title="Updates" hint={<>You have version <span className="font-mono font-bold">{settings.app_version || "2.5.1"}</span>.</>} />
             <div className="flex items-center gap-3 mt-3 flex-wrap">
               {updateStatus.status === "available" || updateStatus.status === "downloading" ? (
                 <Button tone="ink" onClick={onInstallUpdate} disabled={updateStatus.status === "downloading"}>
@@ -719,17 +703,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {updateStatus.status === "downloading" ? "Installing…" : `Install ${updateStatus.version ?? "update"}`}
                 </Button>
               ) : (
-                <Button tone="ghost" className="bg-wall" onClick={onCheckUpdate} disabled={busyUpdate}>
+                <Button tone="ghost" className="bg-canvas" onClick={onCheckUpdate} disabled={busyUpdate}>
                   <RefreshCw className={`w-4 h-4 ${updateStatus.status === "checking" ? "animate-spin" : ""}`} />
                   {updateStatus.status === "checking" ? "Checking…" : "Check for updates"}
                 </Button>
               )}
-              {updateStatus.status === "up_to_date" && <span className="text-[12.5px] font-semibold text-mint-deep">You’re up to date.</span>}
+              {updateStatus.status === "up_to_date" && <span className="text-[12.5px] font-bold text-sage">You’re up to date.</span>}
             </div>
             {updateStatus.status === "error" && updateStatus.error && (
               <p className="text-[12.5px] text-danger mt-2">{updateStatus.error}</p>
             )}
-          </Paper>
+          </Card>
         </div>
       </div>
     </div>
