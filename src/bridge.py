@@ -65,6 +65,9 @@ class _BridgeUIAdapter:
     def log(self, message: str) -> None:
         self._bridge.emit_log(message)
 
+    def command_done(self, payload: Dict[str, Any]) -> None:
+        self._bridge.emit({"event": "command", **payload})
+
     def set_transcript(self, text: str) -> None:
         self._bridge.emit_log(f'[STT]: "{text}"', kind="info")
 

@@ -41,7 +41,7 @@ try:
         load_dotenv(dotenv_path=env_file)
 except Exception:
     pass
-from src import apps, learned
+from src import apps, costs, learned
 from src.audio.recorder import AudioRecorder
 from src.trigger.hotkey import GlobalHotkeyListener
 from src.stt.engine import SpeechRecognizer, download_parakeet_model
@@ -572,6 +572,7 @@ class ComputerAutoDaemon:
         error: Optional[str] = None,
     ) -> None:
         """Safely record an executed command to src.history without ever raising."""
+        self._emit_command_done(utterance, route, intent_name, actions, success, duration_ms, error)
         try:
             hist_mod = history
             if hist_mod is None:
@@ -586,6 +587,36 @@ class ComputerAutoDaemon:
                     duration_ms=max(0, int(duration_ms)),
                     error=error,
                 )
+        except Exception:
+            pass
+
+    def _emit_command_done(self, utterance, route, intent_name, actions, success, duration_ms, error=None,
+                           kind: Optional[str] = None) -> None:
+        """One line for the UI's receipt: what was heard, what was done, how long, what it cost."""
+        if not hasattr(self.ui, "command_done"):
+            return
+        try:
+            cost = max(0.0, costs.ledger.session_total() - getattr(self, "_cmd_cost_start", 0.0))
+            explanation = ""
+            for a in reversed(actions or []):
+                if isinstance(a, dict) and a.get("explanation"):
+                    explanation = str(a["explanation"])
+                    break
+            if kind is None:
+                if getattr(self, "_cmd_learned", False):
+                    kind = "learned"
+                elif route == "learned":
+                    kind = "shortcut"
+                else:
+                    kind = "done" if success else "failed"
+            did = explanation if route == "vision" and explanation else (
+                (intent_name or "").replace("auto_", "").replace("_", " ").replace(",", ", ").strip().capitalize()
+            )
+            self.ui.command_done({
+                "heard": utterance, "did": did or ("Done" if success else "Didn't work"),
+                "route": route, "intent": intent_name, "success": bool(success), "kind": kind,
+                "ms": max(0, int(duration_ms)), "cost": round(cost, 8), "error": error or "",
+            })
         except Exception:
             pass
 
@@ -1177,6 +1208,8 @@ class ComputerAutoDaemon:
         Returns True if execution parked on a guardrail confirmation prompt, False otherwise.
         """
         start_t = time.monotonic()
+        self._cmd_cost_start = costs.ledger.session_total()
+        self._cmd_learned = False
         pending_vision_ctx = None
 
         # Resolve any pending guardrail confirmation first
@@ -1239,6 +1272,8 @@ class ComputerAutoDaemon:
             if route.route == "ignored":
                 print(f"[IGNORED]: \"{utterance}\" is not a command")
                 self.ui_log(f"[IGNORED]: \"{utterance}\" doesn't sound like a command")
+                self._emit_command_done(utterance, "ignored", None, [], True,
+                                        int(round((time.monotonic() - start_t) * 1000)), kind="ignored")
             self.update_ui("ready", "Ready — No command heard", "")
             return False
 
@@ -1290,6 +1325,7 @@ class ComputerAutoDaemon:
                 # time this is said it runs as a learned command in well under a second.
                 saved = learned.learn_from_vision(orig_utterance, vision_res.get("actions", []))
                 if saved:
+                    self._cmd_learned = True
                     print(f"[LEARNED]: \"{orig_utterance}\" -> {len(saved['steps'])} steps, instant next time")
                     self.ui_log(f"[LEARNED]: Next time \"{orig_utterance}\" runs instantly")
             route_name = "vision"

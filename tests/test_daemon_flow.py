@@ -869,3 +869,24 @@ def test_a_little_more_repeats_the_last_command():
     daemon.handle_command("a little more")
     routed = [c.args[0] for c in daemon.router.route.call_args_list]
     assert routed == ["scroll down a little bit", "scroll down a little bit"]
+
+
+def test_each_command_reaches_the_ui_receipt_with_its_cost():
+    """The receipt shows what was heard, what ran, how long and what that one command cost."""
+    from src import costs
+    daemon = _make_daemon()
+    daemon.ui = MagicMock()
+    daemon.executor = MagicMock()
+    real_run = daemon._run_intent
+
+    def run_and_bill(*a, **k):
+        costs.ledger.record("jev", 0.0007)  # a paid call made while this command ran
+        return real_run(*a, **k)
+
+    daemon._run_intent = run_and_bill
+    daemon.handle_command("open new tab")
+    daemon.handle_command("yeah")
+    sent = [c.args[0] for c in daemon.ui.command_done.call_args_list]
+    assert sent[0]["heard"] == "open new tab" and sent[0]["kind"] == "done"
+    assert abs(sent[0]["cost"] - 0.0007) < 1e-9 and sent[0]["did"] == "New tab"
+    assert sent[1]["kind"] == "ignored" and sent[1]["cost"] == 0

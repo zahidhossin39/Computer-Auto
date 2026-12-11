@@ -108,6 +108,10 @@ class CostLedger:
             except Exception:
                 pass
 
+    def session_total(self) -> float:
+        with self._lock:
+            return sum(self._session.values())
+
     def summary(self) -> Dict[str, Any]:
         with self._lock:
             self._ensure_loaded()
