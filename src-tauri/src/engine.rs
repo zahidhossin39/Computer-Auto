@@ -49,6 +49,11 @@ pub struct AppSettings {
     pub mascot_show_cup: bool,
     pub mascot_scale: String,
     pub overlay_enabled: bool,
+    /// Listening shortcut: Windows virtual-key code (default Left Ctrl), taps 1 or 2.
+    /// Same defaults and rules as src/config.py + src/trigger/hotkey.py.
+    pub hotkey_vk: u32,
+    pub hotkey_taps: u32,
+    pub hotkey_label: String,
 }
 
 impl Default for AppSettings {
@@ -71,6 +76,9 @@ impl Default for AppSettings {
             mascot_show_cup: true,
             mascot_scale: "compact".to_string(),
             overlay_enabled: true,
+            hotkey_vk: 0xA2,
+            hotkey_taps: 2,
+            hotkey_label: "Left Ctrl".to_string(),
         }
     }
 }
@@ -95,6 +103,11 @@ impl AppSettings {
         }
         if self.max_vision_steps == 0 {
             self.max_vision_steps = 8;
+        }
+        if !valid_hotkey(self.hotkey_vk, self.hotkey_taps) {
+            self.hotkey_vk = 0xA2;
+            self.hotkey_taps = 2;
+            self.hotkey_label = "Left Ctrl".to_string();
         }
     }
 
@@ -121,6 +134,9 @@ impl AppSettings {
             "mascot_show_cup": self.mascot_show_cup,
             "mascot_scale": self.mascot_scale,
             "overlay_enabled": self.overlay_enabled,
+            "hotkey_vk": self.hotkey_vk,
+            "hotkey_taps": self.hotkey_taps,
+            "hotkey_label": self.hotkey_label,
             "has_api_key": !key.is_empty(),
             "masked_key": mask_api_key(key),
             "has_local_model": has_local_model,
@@ -321,6 +337,9 @@ fn write_settings_file(path: &Path, settings: &AppSettings) -> Result<(), String
     base_obj.insert("mascot_show_cup".into(), json!(settings.mascot_show_cup));
     base_obj.insert("mascot_scale".into(), json!(settings.mascot_scale));
     base_obj.insert("overlay_enabled".into(), json!(settings.overlay_enabled));
+    base_obj.insert("hotkey_vk".into(), json!(settings.hotkey_vk));
+    base_obj.insert("hotkey_taps".into(), json!(settings.hotkey_taps));
+    base_obj.insert("hotkey_label".into(), json!(settings.hotkey_label));
 
     let serialized =
         serde_json::to_string_pretty(&base_obj).map_err(|e| format!("Serialize error: {e}"))?;
@@ -335,8 +354,32 @@ fn write_settings_file(path: &Path, settings: &AppSettings) -> Result<(), String
     fs::write(path, serialized).map_err(|e| format!("Write error: {e}"))
 }
 
+/// Esc is the emergency stop; a typing key (letters, digits, space, enter...) needs a double tap.
+/// Mirrors valid_hotkey in src/trigger/hotkey.py.
+pub fn valid_hotkey(vk: u32, taps: u32) -> bool {
+    if vk == 0 || vk >= 0xFF || vk == 0x1B || !(taps == 1 || taps == 2) {
+        return false;
+    }
+    let typing = (0x30..=0x39).contains(&vk)
+        || (0x41..=0x5A).contains(&vk)
+        || (0x60..=0x6F).contains(&vk)
+        || matches!(vk, 0x08 | 0x09 | 0x0D | 0x20 | 0x2E)
+        || (0xBA..=0xC0).contains(&vk)
+        || (0xDB..=0xDF).contains(&vk);
+    !(taps == 1 && typing)
+}
+
 pub fn apply_settings_patch(patch: &Value, current: &mut AppSettings) {
     if let Some(obj) = patch.as_object() {
+        let vk = obj.get("hotkey_vk").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(current.hotkey_vk);
+        let taps = obj.get("hotkey_taps").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(current.hotkey_taps);
+        if (obj.contains_key("hotkey_vk") || obj.contains_key("hotkey_taps")) && valid_hotkey(vk, taps) {
+            current.hotkey_vk = vk;
+            current.hotkey_taps = taps;
+            if let Some(label) = obj.get("hotkey_label").and_then(|v| v.as_str()) {
+                current.hotkey_label = label.to_string();
+            }
+        }
         if let Some(v) = obj.get("vision_model").and_then(|v| v.as_str()) {
             current.vision_model = v.to_string();
         }
@@ -1641,6 +1684,20 @@ OPENROUTER_API_KEY="sk-or-v1-test123456"
         assert_eq!(map_app_alias("Calculator"), Some("calc.exe"));
         assert_eq!(map_app_alias("Notepad"), Some("notepad.exe"));
         assert_eq!(map_app_alias("unknown-app"), None);
+    }
+
+    #[test]
+    fn test_listening_shortcut_rules_match_python() {
+        assert!(valid_hotkey(0xA2, 2)); // default: double-tap Left Ctrl
+        assert!(valid_hotkey(0x78, 1)); // F9, single tap
+        assert!(!valid_hotkey(0x1B, 2)); // Esc is the stop key
+        assert!(!valid_hotkey(0x41, 1)); // single-tap "A" would fire while typing
+        assert!(valid_hotkey(0x41, 2));
+        let mut s = AppSettings::default();
+        apply_settings_patch(&json!({"hotkey_vk": 0x13, "hotkey_taps": 1, "hotkey_label": "Pause"}), &mut s);
+        assert_eq!((s.hotkey_vk, s.hotkey_taps, s.hotkey_label.as_str()), (0x13, 1, "Pause"));
+        apply_settings_patch(&json!({"hotkey_vk": 0x1B}), &mut s); // rejected, old one kept
+        assert_eq!(s.hotkey_vk, 0x13);
     }
 
     #[test]

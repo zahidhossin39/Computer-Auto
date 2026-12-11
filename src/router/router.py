@@ -412,7 +412,7 @@ class CommandRouter:
         if m:
             return _make("type_text", IntentAction("type_text", target=_dictation(m.group(1).strip())))
         # A dotted word is a site ("youtube.com", "write youtube.com"), unless it is a file ("notepad.exe")
-        m = re.match(r"(?:go to|open|visit|write|type)\s+((?:https?://)?[\w-]+(?:\.[\w-]+)*\.([a-z]{2,12})(?:/\S*)?)$",
+        m = re.match(r"(?:(?:go to|open|visit|write|type)\s+)?((?:https?://)?[\w-]+(?:\.[\w-]+)*\.([a-z]{2,12})(?:/\S*)?)$",
                      raw.rstrip(". "), re.I)
         if m and m.group(2).lower() not in FILE_EXTENSIONS:
             url = m.group(1) if "://" in m.group(1) else "https://" + m.group(1)

@@ -849,3 +849,23 @@ def test_a_failed_auto_learned_replay_falls_back_to_vision():
         daemon.handle_command("open the thing")
     assert daemon.vision.plan_action.called
     assert not any(c["id"] == cmd["id"] for c in learned.list_commands(include_disabled=True))
+
+
+def test_turning_the_session_off_drops_the_silent_tail():
+    """Each 'off' used to transcribe the room noise and log 'could not recognize speech'."""
+    daemon = _make_daemon()
+    daemon.continuous = False
+    daemon.recognizer = MagicMock()
+    daemon.recorder.stop.side_effect = lambda: np.ones(14000, dtype=np.float32) * 0.018
+    daemon._transcribe_and_handle()
+    daemon.recognizer.transcribe.assert_not_called()
+
+
+def test_a_little_more_repeats_the_last_command():
+    """'a little more' after 'scroll down a little' ran 42 s of vision and failed."""
+    daemon = _make_daemon()
+    daemon.router = MagicMock(wraps=daemon.router)
+    daemon.handle_command("scroll down a little bit")
+    daemon.handle_command("a little more")
+    routed = [c.args[0] for c in daemon.router.route.call_args_list]
+    assert routed == ["scroll down a little bit", "scroll down a little bit"]

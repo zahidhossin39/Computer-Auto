@@ -157,6 +157,9 @@ class StdioBridge:
             "mascot_show_cup": bool(getattr(cfg, "mascot_show_cup", True)),
             "mascot_scale": str(getattr(cfg, "mascot_scale", "compact")),
             "overlay_enabled": bool(getattr(cfg, "overlay_enabled", True)),
+            "hotkey_vk": int(getattr(cfg, "hotkey_vk", 0xA2)),
+            "hotkey_taps": int(getattr(cfg, "hotkey_taps", 2)),
+            "hotkey_label": str(getattr(cfg, "hotkey_label", "Left Ctrl")),
             "has_api_key": bool(api_key),
             "masked_key": _mask_key(api_key),
             "has_local_model": bool(getattr(self.daemon.recognizer, "has_local_model", False)),
@@ -357,6 +360,24 @@ class StdioBridge:
             scale = str(raw["mascot_scale"])
             to_save["mascot_scale"] = scale
             cfg.mascot_scale = scale
+
+        if "hotkey_vk" in raw or "hotkey_taps" in raw:
+            from src.trigger.hotkey import valid_hotkey
+            try:
+                vk = int(raw.get("hotkey_vk", getattr(cfg, "hotkey_vk", 0xA2)))
+                taps = int(raw.get("hotkey_taps", getattr(cfg, "hotkey_taps", 2)))
+            except (TypeError, ValueError):
+                vk, taps = -1, -1
+            if valid_hotkey(vk, taps):
+                label = str(raw.get("hotkey_label") or getattr(cfg, "hotkey_label", "") or f"Key {vk}")
+                to_save.update(hotkey_vk=vk, hotkey_taps=taps, hotkey_label=label)
+                cfg.hotkey_vk, cfg.hotkey_taps, cfg.hotkey_label = vk, taps, label
+                listener = getattr(self.daemon, "hotkey_listener", None)
+                if listener is not None and hasattr(listener, "set_hotkey"):
+                    listener.set_hotkey(vk, taps)
+            else:
+                self.emit_log("[SHORTCUT]: That key can't be the listening shortcut "
+                              "(Esc is the stop key; letters and space need a double tap).", kind="error")
 
         if "max_vision_steps" in raw and raw["max_vision_steps"] is not None:
             try:

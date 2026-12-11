@@ -564,3 +564,14 @@ def test_one_word_commands_are_not_mistaken_for_filler():
         assert r.route(word).route != "ignored", word
     for word in ("yeah", "okay", "hmm"):
         assert r.route(word).route == "ignored", word
+
+
+def test_a_bare_site_name_opens_without_jev(monkeypatch):
+    """'youtube.com' went to Jev and then vision (3-6 s) because the site rule needed a verb."""
+    from src import jev
+    from src.config import load_intents
+    from src.router.router import CommandRouter
+    monkeypatch.setattr(jev, "choose", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Jev called")))
+    r = CommandRouter(load_intents(), use_jev=True).route("youtube.com")
+    assert r.route == "slot" and r.intent.action.target == "https://youtube.com"
+    assert CommandRouter(load_intents(), use_jev=False).route("notepad.exe").route != "slot"

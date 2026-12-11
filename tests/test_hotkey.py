@@ -90,3 +90,33 @@ def test_single_tap_stops_an_active_session():
 
     d.handle_tap(timestamp=9.00)          # a single, late tap must stop it
     assert states == [True, False] and d.is_listening is False
+
+
+def test_custom_shortcut_rules_and_single_tap_mode():
+    """Users pick any key, single or double tap; Esc stays the stop key and typing keys need two taps."""
+    from src.trigger.hotkey import GlobalHotkeyListener, valid_hotkey
+    assert valid_hotkey(0xA2, 2) and valid_hotkey(0x78, 1)  # Left Ctrl x2, F9 x1
+    assert not valid_hotkey(0x1B, 2)  # Esc
+    assert not valid_hotkey(0x41, 1) and valid_hotkey(0x41, 2)  # "A" only as a double tap
+
+    on_toggle = Mock()
+    listener = GlobalHotkeyListener(on_toggle=on_toggle)
+    assert listener.set_hotkey(0x78, 1)
+    assert listener.detector.handle_tap(timestamp=10.0)  # one tap starts
+    assert listener.detector.is_listening
+    assert listener.detector.handle_tap(timestamp=12.0)  # one tap stops
+    assert not listener.detector.is_listening
+    assert not listener.set_hotkey(0x1B, 1) and listener.vk == 0x78  # rejected, old kept
+
+
+def test_shortcut_saved_from_settings_applies_live(monkeypatch):
+    import io
+    from src.bridge import StdioBridge
+    from tests.test_bridge import _make_fake_daemon
+    monkeypatch.setattr("src.bridge.save_merged_settings", lambda values: None)
+    daemon = _make_fake_daemon()
+    daemon.hotkey_listener.set_hotkey = Mock(return_value=True)
+    bridge = StdioBridge(daemon=daemon, out_stream=io.StringIO())
+    bridge.handle_message({"cmd": "save_settings", "settings": {"hotkey_vk": 0x13, "hotkey_taps": 1, "hotkey_label": "Pause"}})
+    daemon.hotkey_listener.set_hotkey.assert_called_with(0x13, 1)
+    assert daemon.config.hotkey_label == "Pause"

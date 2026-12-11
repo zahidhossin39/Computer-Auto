@@ -179,6 +179,9 @@ class AppConfig:
     mascot_show_cup: bool = True
     mascot_scale: str = "compact"
     overlay_enabled: bool = True
+    hotkey_vk: int = 0xA2  # listening shortcut key (Windows virtual-key code), default Left Ctrl
+    hotkey_taps: int = 2  # 1 = single tap toggles, 2 = double-tap starts / one tap stops
+    hotkey_label: str = "Left Ctrl"
 
 
 def load_intents(config_path: Optional[Path] = None) -> List[Intent]:
@@ -409,6 +412,15 @@ def load_config() -> AppConfig:
         config.mascot_scale = str(settings["mascot_scale"])
     if "overlay_enabled" in settings:
         config.overlay_enabled = bool(settings["overlay_enabled"])
+    try:  # same defaults as AppSettings in src-tauri/src/engine.rs
+        from src.trigger.hotkey import valid_hotkey
+        vk = int(settings.get("hotkey_vk", config.hotkey_vk))
+        taps = int(settings.get("hotkey_taps", config.hotkey_taps))
+        if valid_hotkey(vk, taps):
+            config.hotkey_vk, config.hotkey_taps = vk, taps
+            config.hotkey_label = str(settings.get("hotkey_label") or config.hotkey_label)
+    except (TypeError, ValueError):
+        pass
     raw_steps = settings.get("max_vision_steps")
     if raw_steps is not None:
         try:

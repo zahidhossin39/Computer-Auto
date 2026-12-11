@@ -30,6 +30,8 @@ import os
 from pathlib import Path
 from typing import Optional
 
+import numpy as np
+
 from src.config import active_stt_cloud_model, get_app_dir, load_config, load_settings
 
 try:
@@ -83,7 +85,10 @@ class ComputerAutoDaemon:
         "do it", "sure", "go ahead", "ok", "okay", "affirmative",
     }
     MAX_VISION_STEPS = 8  # ponytail: fixed cap per command, make configurable if tasks need more
-    REPEAT_WORDS = {"repeat", "repeat that", "again", "do that again", "do it again", "one more time"}
+    REPEAT_WORDS = {
+        "repeat", "repeat that", "again", "do that again", "do it again", "one more time", "once more",
+        "more", "a little more", "little more", "a bit more", "a little bit more", "some more", "keep going",
+    }
     CANCEL_WORDS = {
         "no", "nope", "cancel", "abort", "stop", "nevermind", "never mind", "dont", "don't",
     }
@@ -154,6 +159,8 @@ class ComputerAutoDaemon:
 
         self.hotkey_listener = GlobalHotkeyListener(
             threshold_ms=self.config.double_tap_threshold_ms,
+            vk=getattr(self.config, "hotkey_vk", 0xA2),
+            taps=getattr(self.config, "hotkey_taps", 2),
             on_toggle=lambda _state: self.toggle_session(),
             on_panic=self.on_panic_key,
         )
@@ -476,6 +483,12 @@ class ComputerAutoDaemon:
             if not self._is_executing:
                 self.update_ui("ready", "Ready — No speech heard", err_msg[:45])
             self.ui_log(f"[AUDIO WARNING]: No audio captured -> {err_msg}")
+            return
+
+        if not self.continuous and float(np.max(np.abs(samples))) < 0.03:
+            # The session was just turned off and the mic only heard the room (peaks 0.016-0.022
+            # in real logs): nothing was said, so there is nothing to transcribe or warn about.
+            print("[SESSION]: ended, nothing more was said")
             return
 
         if not getattr(self.recognizer, "is_ready", True):
