@@ -132,6 +132,7 @@ class ComputerAutoDaemon:
             api_key=self.config.vision_api_key or None, api_base=self.config.vision_api_base,
         )
         self.tts = VoiceFeedback()
+        self.recorder.is_muted = lambda: getattr(self.tts, "is_speaking", False) is True
         self._exec_lock = threading.Lock()
         self._queue_cond = threading.Condition(self._exec_lock)
         self._is_executing = False
@@ -323,6 +324,7 @@ class ComputerAutoDaemon:
         self.ui_log(f"[SESSION]: {'started' if self.continuous else 'ended'}")
         if self.continuous:
             self.play_sound(880, 100)
+            self.recorder._noise = None  # a new session re-measures the room once
         self.on_listening_toggle(self.continuous)
 
     on_ui_toggle_click = toggle_session
@@ -350,7 +352,10 @@ class ComputerAutoDaemon:
             )
             self.ui_log("[LISTENING]: Audio recording started...")
             self.recorder.on_silence = self._on_audio_silence_detected
-            self.recorder.start()
+            if _supports_kwarg(self.recorder.start, "keep_noise"):
+                self.recorder.start(keep_noise=self.continuous)
+            else:
+                self.recorder.start()
             if self.recorder.last_error:
                 print(f"[AUDIO WARNING]: {self.recorder.last_error}")
                 self.ui_log(f"[AUDIO WARNING]: {self.recorder.last_error}")
@@ -459,6 +464,11 @@ class ComputerAutoDaemon:
 
     def _transcribe_and_handle(self) -> None:
         samples = self.recorder.stop()
+        if self.continuous:
+            # Listen for the next command while this one is transcribed and run: the mic used
+            # to stay off until all of that finished, so the start of the next command was lost.
+            self.hotkey_listener.detector.is_listening = True
+            self.on_listening_toggle(True)
 
         if len(samples) == 0:
             err_msg = self.recorder.last_error or "Audio buffer empty (silence or device unready)"

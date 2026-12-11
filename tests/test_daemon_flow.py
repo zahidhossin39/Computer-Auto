@@ -28,7 +28,7 @@ def _make_daemon() -> ComputerAutoDaemon:
     daemon.recorder.sample_rate = 16000
     daemon.recorder.stop.return_value = np.empty(0, dtype=np.float32)
 
-    def _fake_start():
+    def _fake_start(*_a, **_k):
         daemon.recorder.is_recording = True
 
     def _fake_stop():
@@ -103,7 +103,7 @@ def test_mic_start_failure_reverts_listening_state():
     """If the mic fails to open, listening state reverts so next toggle works."""
     daemon = _make_daemon()
     # Simulate a failed mic open: start() leaves is_recording False
-    daemon.recorder.start.side_effect = lambda: None
+    daemon.recorder.start.side_effect = lambda *_a, **_k: None
     daemon.recorder.is_recording = False
     daemon.recorder.last_error = "Failed to open audio input"
 
@@ -817,3 +817,18 @@ def test_history_hook_called_and_never_raises(monkeypatch):
     fake_history.record_event.side_effect = RuntimeError("disk full")
     daemon.handle_command("volume down")
     daemon.executor.execute_system_action.assert_called_with("volume_step_down")
+
+
+def test_mic_listens_again_before_transcription_finishes():
+    """The mic stayed off through STT + routing, so the start of the next command was lost."""
+    daemon = _make_daemon()
+    daemon.continuous = True
+    order = []
+    daemon.recorder.start.side_effect = lambda *_a, **_k: order.append("rearm")
+    daemon.recognizer = MagicMock()
+    daemon.recognizer.is_ready = True
+    daemon.recognizer.transcribe.side_effect = lambda *a, **k: order.append("transcribe") or ""
+    daemon.recorder.stop.side_effect = lambda: np.ones(16000, dtype=np.float32) * 0.1
+    daemon._listening_active = False
+    daemon._transcribe_and_handle()
+    assert order[:2] == ["rearm", "transcribe"]
