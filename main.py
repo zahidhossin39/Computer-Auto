@@ -1233,6 +1233,9 @@ class ComputerAutoDaemon:
 
         route = self.router.route(utterance)
         if not route.is_vision and route.intent is None:
+            if route.route == "ignored":
+                print(f"[IGNORED]: \"{utterance}\" is not a command")
+                self.ui_log(f"[IGNORED]: \"{utterance}\" doesn't sound like a command")
             self.update_ui("ready", "Ready — No command heard", "")
             return False
 

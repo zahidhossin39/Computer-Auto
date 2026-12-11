@@ -9,6 +9,8 @@ from src.config import Intent, IntentAction
 
 # Maximum words allowed around a contained trigger for a containment match.
 MAX_EXTRA_WORDS = 2
+NOT_A_COMMAND = "not_a_command"
+JEV_IGNORE_CONFIDENCE = 0.6  # dropping speech is cheap to undo (say it again); a vision run is not
 # Below this, a Jev intent guess is not trusted and the command goes to vision.
 JEV_MIN_CONFIDENCE = 0.8
 
@@ -49,6 +51,10 @@ class CommandRouter:
         if "launch_notepad" in self._jev_options:
             self._jev_options["launch_notepad"] += "; text editor"
         self._jev_options["none"] = "Anything else: clicking, typing, choosing items on screen, multi-step tasks"
+        # Fragments like "yeah" or "voice command" went to vision and blocked the queue 10-77s.
+        self._jev_options[NOT_A_COMMAND] = (
+            "Not an instruction for the computer: a reply or filler word (yeah, okay, hmm), "
+            "talking to someone else, a cut-off fragment, or garbled speech")
 
     def _normalize(self, text: str) -> str:
         """Strip punctuation, collapse spaces, convert to lower case, and apply phonetic fixes."""
@@ -145,10 +151,16 @@ class CommandRouter:
                         route="keyword",
                     )
 
+        # A lone word that matched nothing ("yeah", "okay") is never a screen task
+        if len(clean_text.split()) == 1:
+            return RouteResult(is_vision=False, command=utterance.strip(), intent=None, route="ignored")
+
         # 4. Jev decision model: understands paraphrases and natural intent ("make it louder",
         #    "open my 5th gmail account", "bring back discord") and turns them into fast commands.
         if self.use_jev:
             jev_intent = self._jev_route(utterance.strip(), clean_text)
+            if jev_intent == NOT_A_COMMAND:
+                return RouteResult(is_vision=False, command=utterance.strip(), intent=None, route="ignored")
             if jev_intent is not None:
                 jev_route_label = "learned" if getattr(jev_intent, "category", "") == "learned" else "jev"
                 return RouteResult(
@@ -158,7 +170,19 @@ class CommandRouter:
                     route=jev_route_label,
                 )
 
-        # 5. Fallback to Tier 2 Vision Agent
+        # 5. Fallback to Tier 2 Vision Agent - unless it is clearly not a command. Chained
+        #    utterances skip the Jev router above, so ask the one cheap question here (~0.6s,
+        #    only on the path that would otherwise spend 10s+ on vision).
+        if self.use_jev and re.search(r"\b(?:and then|then|and)\b", clean_text):
+            picked = jev.choose(
+                {"spoken_command": utterance.strip()},
+                "Is this speech an instruction for the computer to do something? The text comes "
+                "from speech recognition and may be cut off or misheard.",
+                {"command": "Yes: a complete request to do something on the computer",
+                 NOT_A_COMMAND: self._jev_options[NOT_A_COMMAND]},
+            )
+            if picked and picked[0] == NOT_A_COMMAND and picked[1] >= JEV_IGNORE_CONFIDENCE:
+                return RouteResult(is_vision=False, command=utterance.strip(), intent=None, route="ignored")
         return RouteResult(
             is_vision=True,
             command=utterance.strip(),
@@ -232,6 +256,8 @@ class CommandRouter:
             "Answer none unless one action fully does what was asked.",
             options,
         )
+        if picked and picked[0] == NOT_A_COMMAND and picked[1] >= JEV_IGNORE_CONFIDENCE:
+            return NOT_A_COMMAND
         if not picked or picked[1] < JEV_MIN_CONFIDENCE:
             return None
 

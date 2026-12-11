@@ -539,3 +539,17 @@ def test_mcp_history_regression_routes(router, monkeypatch):
 
 
 
+
+
+def test_filler_and_fragments_never_reach_vision(monkeypatch):
+    """'yeah', 'voice command', 'posting a posting a to time' each ran 10-77s of vision."""
+    from src import jev
+    from src.config import load_intents
+    from src.router.router import CommandRouter, NOT_A_COMMAND
+    r = CommandRouter(load_intents(), use_jev=True)
+    monkeypatch.setattr(jev, "choose", lambda *a, **k: (NOT_A_COMMAND, 0.9))
+    assert r.route("yeah").route == "ignored"
+    assert r.route("posting a posting a to time").route == "ignored"
+    assert r.route("mistakes and where").route == "ignored"  # chained: the yes/no check
+    monkeypatch.setattr(jev, "choose", lambda *a, **k: ("none", 0.95))
+    assert r.route("click the first video").is_vision
