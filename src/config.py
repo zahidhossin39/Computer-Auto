@@ -364,7 +364,9 @@ def save_settings(values: Dict[str, Any]) -> None:
 def active_stt_cloud_model(config: "AppConfig") -> str:
     """The cloud STT model to call, or "" for on-device. Choosing Parakeet in Settings used to
     be ignored: any saved stt_cloud_model sent every command to the cloud (3-16s each)."""
-    return config.stt_cloud_model if config.stt_engine == "cloud" else ""
+    model = getattr(config, "stt_cloud_model", "") or ""
+    engine = getattr(config, "stt_engine", "") or ("cloud" if model else "parakeet")
+    return model if engine == "cloud" else ""
 
 
 def load_config() -> AppConfig:
