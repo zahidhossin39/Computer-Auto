@@ -15,7 +15,7 @@ from PIL import Image
 import pyautogui
 import requests
 
-from src import jev
+from src import costs, jev
 from src.executor.guardrail import SafetyGuardrail
 from src.executor.windows import send_hotkey, type_text
 from src.vision import uia
@@ -410,7 +410,9 @@ class VisionAgent:
                 raise RuntimeError(last_err) from exc
 
             if r.status_code == 200:
-                reply_text = _extract_message_text(r.json())
+                data = r.json()
+                costs.record_usage("vision", data, str(data.get("model") or self.model_name))
+                reply_text = _extract_message_text(data)
                 try:
                     return parser(reply_text)
                 except ValueError as parse_err:

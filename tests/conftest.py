@@ -24,3 +24,7 @@ def _no_real_input(monkeypatch, tmp_path):
     monkeypatch.setenv("COMPUTER_AUTO_LEARNED_PATH", str(isolated_learned))
     monkeypatch.setattr(history, "HISTORY_PATH", isolated_history)
     monkeypatch.setattr(learned, "LEARNED_PATH", isolated_learned)
+    # ...and from the real costs.jsonl (the ledger re-reads its path on every call)
+    monkeypatch.setenv("COMPUTER_AUTO_COSTS_PATH", str(tmp_path / "costs.jsonl"))
+    from src import costs
+    monkeypatch.setattr(costs.ledger, "on_change", None)

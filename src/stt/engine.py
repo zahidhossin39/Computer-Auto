@@ -14,6 +14,8 @@ import urllib.request
 import wave
 import numpy as np
 
+from src import costs
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -171,7 +173,10 @@ class SpeechRecognizer:
                         self._chat_only_models.add(model)
                         raise RuntimeError(f"HTTP {r.status_code}")
                     r.raise_for_status()
-                    text = str(r.json().get("text", "")).strip().strip("\"'").rstrip(".?!,:;\"'").strip().lower()
+                    data = r.json()
+                    if isinstance(data, dict):
+                        costs.record_usage("speech", data, model)
+                    text = str(data.get("text", "")).strip().strip("\"'").rstrip(".?!,:;\"'").strip().lower()
                     text = _clean_transcript(text)
                     if text:
                         print(f'[STT CLOUD]: "{text}" ({model})')
@@ -219,7 +224,10 @@ class SpeechRecognizer:
                     timeout=15,
                 )
                 if r2.status_code == 200:
-                    choices = r2.json().get("choices", [])
+                    data2 = r2.json()
+                    if isinstance(data2, dict):
+                        costs.record_usage("speech", data2, model)
+                    choices = data2.get("choices", [])
                     if choices:
                         raw = choices[0].get("message", {}).get("content", "")
                         lower = raw.strip().lower().strip("\"'").rstrip(".?!,:;\"'").strip()

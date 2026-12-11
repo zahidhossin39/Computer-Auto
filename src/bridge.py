@@ -20,6 +20,7 @@ if __package__ is None or __package__ == "":
     if _REPO_ROOT not in sys.path:
         sys.path.insert(0, _REPO_ROOT)
 
+from src import costs
 from src.config import DEFAULT_VISION_MODEL, _upgrade_model_id, active_stt_cloud_model, save_merged_settings
 
 try:
@@ -97,6 +98,7 @@ class StdioBridge:
 
         self.daemon = daemon
         self.daemon.ui = _BridgeUIAdapter(self)
+        costs.ledger.on_change = lambda summary: self.emit({"event": "costs", "data": summary})
         if hasattr(self.daemon, "recorder") and hasattr(self.daemon.recorder, "on_level"):
             self.daemon.recorder.on_level = self.emit_audio_level
 
@@ -116,6 +118,9 @@ class StdioBridge:
         with self._write_lock:
             self._out.write(line + "\n")
             self._out.flush()
+
+    def emit_costs(self) -> None:
+        self.emit({"event": "costs", "data": costs.ledger.summary()})
 
     def emit_state(self, state: str, text: str, detail: str = "") -> None:
         self._current_state = (state, text, detail)
@@ -405,6 +410,7 @@ class StdioBridge:
             self.emit_settings()
             self.emit_intents()
             self.emit_queue()
+            self.emit_costs()
             if self._get_learned_module() is not None:
                 self.emit_learned()
                 self.emit_mcp_config()
