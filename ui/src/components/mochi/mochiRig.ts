@@ -26,7 +26,7 @@ export const MOCHI_PARAMS = {
   puckerDx: -0.1, // pursed lips sit left of centre, under the left eye (sheet's sip pose)
   eyeDy: 0.02,
   eyeLen: 0.09,
-  eyeR: 0.034,
+  eyeR: 0.038,
   mouthDy: -0.022,
   mouthW: 0.06,
   mouthR: 0.015,
@@ -85,8 +85,9 @@ export const MOCHI_PARAMS = {
   armRz: 0.076,
   armLen: 0.46,
   armW: 0.327,
-  armD: 0.279,
+  armD: 0.3,
   armTaper: 0.35, // how narrow the arm gets toward the shoulder
+  armTaperD: 0.05, // the same, front to back (seen in the back view)
   // cup arm (character's right, -x)
   cupX: -0.9265,
   cupY: -0.2654,
@@ -488,17 +489,33 @@ export function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THR
 }
 
 // ---------- arms and cup
-function teardrop(len: number, w: number, d: number, mat: THREE.Material, taper = 0.55) {
+function teardrop(len: number, w: number, d: number, mat: THREE.Material, taper = 0.55, taperD = taper) {
   // lathe profile: narrow at the top (shoulder), full and round at the bottom
+  const prof = (t: number, k: number) => Math.sin(t * Math.PI) ** (1 - 0.4 * t) * (1 - k * t) ** 1.1; // rounder shoulder as the taper eases
   const pts: THREE.Vector2[] = [];
   const n = 32;
   for (let i = 0; i <= n; i++) {
     const t = i / n; // 0 bottom -> 1 top
     const y = -Math.cos(t * Math.PI) * 0.5 + 0.5;
-    const rad = Math.sin(t * Math.PI) ** (1 - 0.4 * t) * (1 - taper * t) ** 1.1; // rounder shoulder as the taper eases
-    pts.push(new THREE.Vector2(Math.max(1e-4, rad), y - 0.5));
+    pts.push(new THREE.Vector2(Math.max(1e-4, prof(t, taper)), y - 0.5));
   }
   const geo = new THREE.LatheGeometry(pts, 48);
+  if (taperD !== taper) {
+    // front-to-back the drop can taper less than side-to-side (the back view shows a round-topped oval)
+    const pos = geo.attributes.position;
+    const nor = geo.attributes.normal;
+    const nv = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      const t = Math.acos(THREE.MathUtils.clamp(1 - 2 * (pos.getY(i) + 0.5), -1, 1)) / Math.PI;
+      const r = prof(t, taper);
+      if (r < 1e-3) continue;
+      const k = prof(t, taperD) / r;
+      pos.setZ(i, pos.getZ(i) * k);
+      // stretching z by k tilts the normal by 1/k (no recompute, so the lathe seam stays smooth)
+      nv.set(nor.getX(i), nor.getY(i), nor.getZ(i) / k).normalize();
+      nor.setXYZ(i, nv.x, nv.y, nv.z);
+    }
+  }
   const m = new THREE.Mesh(geo, mat);
   m.scale.set(w, len, d);
   m.castShadow = true;
@@ -808,7 +825,7 @@ export function createMochiRig(): MascotRigHandles {
 
   // free arm
   const leftArmGroup = new THREE.Group();
-  const arm = teardrop(p.armLen * 2, p.armW, p.armD, limeMat, p.armTaper);
+  const arm = teardrop(p.armLen * 2, p.armW, p.armD, limeMat, p.armTaper, p.armTaperD);
   leftArmGroup.add(arm);
   arm.position.y = -p.armLen * 0.5;
   leftArmGroup.position.set(p.armX, p.armY + p.armLen * 0.5, p.armZ);
@@ -1041,9 +1058,10 @@ export const MOCHI_LIGHT = {
   exposure: 0.866,
   env: 0.28,
   hemi: 0.7,
-  hemiSky: 0xfffcf2,
+  hemiSky: 0xfff9ec,
   hemiGround: 0xc9b4ec,
   key: 1.654,
+  keyColor: 0xffe6c1, // warm key: the sheet's lit clay is a saturated yellow-green, not chalky (sampled per region)
   keyX: -2.5,
   keyY: 4.0,
   keyZ: 3.0,
@@ -1095,6 +1113,7 @@ export function setupMochiLighting(
     hemi.groundColor.set(L.hemiGround);
     hemi.intensity = L.hemi;
     key.intensity = L.key;
+    key.color.set(L.keyColor);
     key.position.set(L.keyX, L.keyY, L.keyZ);
     fill.intensity = L.fill;
     rimLight.intensity = L.rim;
