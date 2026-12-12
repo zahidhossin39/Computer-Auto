@@ -42,7 +42,7 @@ export const MOCHI_PARAMS = {
   capRz: -0.337,
   capSink: 0.015,
   capScale: 0.4875,
-  capH: 1.02,
+  capH: 1.18,
   capDepth: 1.08,
   brimSpan: 0.8562,
   brimReach: 1.1701,
@@ -67,7 +67,7 @@ export const MOCHI_PARAMS = {
   cupRz: 0.1806,
   cupH: 0.8,
   cupR: 0.33,
-  pawR: 0.2,
+  pawR: 0.16,
   sipRx: 0.0,
   sipRy: 0.2,
   sipRz: -0.3,
@@ -502,14 +502,16 @@ function buildFace(p: MochiParams, plum: THREE.Material) {
   smileMouth.add(arc(0, p.mouthDy, p.mouthW, -0.025, p.mouthR));
   const worryMouth = new THREE.Group();
   worryMouth.add(arc(0, p.mouthDy - 0.01, p.mouthW * 0.8, 0.02, p.mouthR));
+  // pursed "C" mouth, open toward the straw on the left
   const puckerMouth = new THREE.Group();
   {
     const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 12; i++) {
-      const s = i / 12;
-      pts.push(at(0.02 * Math.sin(s * Math.PI * 2) + 0.012, p.mouthDy + 0.03 - s * 0.06, 0.007).pos);
+    const cy = p.mouthDy - 0.025;
+    for (let i = 0; i <= 16; i++) {
+      const a = 0.7 + (i / 16) * (Math.PI * 2 - 1.4);
+      pts.push(at(0.012 - Math.cos(a) * 0.03, cy + Math.sin(a) * 0.034, 0.008).pos);
     }
-    puckerMouth.add(tube(pts, p.mouthR, plum, false, 24));
+    puckerMouth.add(tube(pts, p.mouthR * 1.1, plum, false, 32));
   }
   // small kitty "y" mouth (used while listening, as in the sheet's second pose)
   const sipMouth = new THREE.Group();
@@ -723,7 +725,7 @@ export function createMochiRig(): MascotRigHandles {
   // sipping: tilt the cup toward the face and slide it so the straw tip lands on the mouth
   const sipRot = new THREE.Euler(p.sipRx, p.sipRy, p.sipRz);
   // the pursed mouth sits a little below the resting smile
-  const mouth = bodyPointAt(p, p.facePhi, p.faceEl + p.mouthDy - 0.025, 0.03).pos;
+  const mouth = bodyPointAt(p, p.facePhi, p.faceEl + p.mouthDy - 0.025, 0.03).pos.add(new THREE.Vector3(0.03, 0.03, 0));
   const tipLocal = (cupGroup.userData.strawTip as THREE.Vector3).clone();
   const sipPos = mouth.sub(tipLocal.clone().applyEuler(sipRot));
   // listening: cup lifted beside the face, straw tip resting near the cheek (the sheet's second pose)
@@ -842,17 +844,17 @@ export function createMochiRig(): MascotRigHandles {
 
 /** Lighting knobs (tuned against the reference sheet's colours in the debug lab). */
 export const MOCHI_LIGHT = {
-  exposure: 0.921,
-  env: 0.242,
-  hemi: 1.827,
+  exposure: 0.953,
+  env: 0.342,
+  hemi: 1.0,
   hemiSky: 0xfffcf2,
   hemiGround: 0xc9b4ec,
-  key: 0.919,
+  key: 1.242,
   keyX: -2.5,
-  keyY: 0.627,
-  keyZ: 0.65,
-  fill: 0.0,
-  rim: 0.196,
+  keyY: 4.0,
+  keyZ: 3.0,
+  fill: 0.013,
+  rim: 0.014,
 };
 
 /** Soft, low-contrast studio light like the reference: big key from upper left, lavender bounce. */
