@@ -34,13 +34,13 @@ export const MOCHI_PARAMS = {
   bellyEl: -0.5,
   bellySize: 0.135,
   // cap placement on the head (fitted to the mascot sheet)
-  capX: 0.3432,
+  capX: 0.2,
   capY: 1.1291,
-  capZ: 0.0461,
-  capRx: 0.1,
-  capRy: -0.7,
-  capRz: -0.3,
-  capSink: -0.04,
+  capZ: 0.028,
+  capRx: 0,
+  capRy: -0.85,
+  capRz: -0.04,
+  capSink: 0.0,
   capScale: 0.47,
   // cap shape in its own frame (fitted to the cap blueprint): half crown width 1, brim toward +z
   capH: 1.06, // apex height above the side of the base
@@ -53,14 +53,18 @@ export const MOCHI_PARAMS = {
   baseFP: 2.475,
   baseB: 0.2475, // back of the base dips
   seamR: 0.0351,
+  seamBow: 0, // the two seams beside the brim swing toward the front on their way up (radians at mid height)
+  seamPhase: 0.3, // turns the six seams round the crown relative to the brim
+  rootBand: 1, // front-panel arch over the brim root (the loop beside the brim edge on the sheet)
+  rootBandT: 0.7, // its height up the crown (radians of t)
   pipeR: 0.07, // headband
   btnR: 0.15,
   btnH: 0.085,
-  brimSpan: 1.14, // brim root half-angle round the base
+  brimSpan: 1.26, // brim root half-angle round the base
   brimFlare: 0.02,
-  brimReach: 0.72, // how far the tip sits past the crown front
+  brimReach: 0.86, // how far the tip sits past the crown front
   brimSq: 3.0, // outline squareness seen from above
-  brimPitch: -0.4, // slope of the brim away from its root
+  brimPitch: -0.45, // slope of the brim away from its root
   brimCurl: 0.15, // extra rise toward the tip
   brimCamber: 0.1, // centre of the brim higher than its side edges
   brimFlip: 1.3, // how Mochi wears it: brim hinged up round its root (0 = as in the blueprint)
@@ -70,9 +74,9 @@ export const MOCHI_PARAMS = {
   archH: 0.4625,
   archR: 0.06,
   // free arm (character's left, +x)
-  armX: 0.8302,
+  armX: 0.81,
   armY: -0.1993,
-  armZ: 0.1786,
+  armZ: 0.22,
   armRx: -0.0783,
   armRz: 0.0284,
   armLen: 0.5,
@@ -331,6 +335,7 @@ export function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THR
   cg.setIndex(idx);
   cg.computeVertexNormals();
   const crownMesh = new THREE.Mesh(cg, mats.body);
+  crownMesh.name = "capCrown";
   crownMesh.castShadow = true;
   g.add(crownMesh);
   // inside of the crown (seen through the back opening and from below)
@@ -340,10 +345,13 @@ export function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THR
   g.add(inner);
   // six seams, the first down the front centre, all meeting at the button
   for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2;
+    const a = (k / 6) * Math.PI * 2 + p.seamPhase;
+    // the seams either side of the brim bow toward the front panel (back to their own line at base and button)
+    const bow = k === 1 ? -p.seamBow : k === 5 ? p.seamBow : 0;
     const seam: THREE.Vector3[] = [];
     for (let j = 0; j <= 18; j++) {
-      const q = crownPt(a, (j / 18) * (Math.PI / 2) * 0.995, p.seamR * 0.4);
+      const t = (j / 18) * (Math.PI / 2) * 0.995;
+      const q = crownPt(a + bow * Math.sin(2 * t), t, p.seamR * 0.4);
       if (!inCapArch(p, q) || j === 18) seam.push(q);
     }
     // the back seam stops at the top of the opening
@@ -355,10 +363,23 @@ export function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THR
   btn.scale.set(p.btnR, p.btnH, p.btnR);
   btn.position.set(0, p.capH + p.btnH * 0.5, p.apexZ);
   g.add(btn);
-  // headband all the way round (it runs under the back opening too)
+  // headband round the sides and back (it runs under the back opening too); along the brim root there is
+  // no band: the brim's own edge pipe takes over at both ends, and the root reads as a shadow line
   const band: THREE.Vector3[] = [];
-  for (let i = 0; i < 96; i++) band.push(crownPt((i / 96) * Math.PI * 2, 0, -0.02)); // rolled edge, hugging the crown (stands ~0.05 proud)
-  g.add(tube(band, p.pipeR, mats.trim, true, 192));
+  const bandA0 = p.brimSpan * 1.04;
+  for (let i = 0; i <= 96; i++) band.push(crownPt(bandA0 + (i / 96) * (Math.PI * 2 - 2 * bandA0), 0, -0.02)); // rolled edge, hugging the crown
+  g.add(tube(band, p.pipeR, mats.trim, false, 192));
+  if (p.rootBand) {
+    // front-panel piping: an arch over the brim root, its feet on the headband at the brim ends, its top
+    // hidden behind the flipped-up brim (seen on the sheet as a loop beside the brim's edge)
+    const rb: THREE.Vector3[] = [];
+    for (let i = 0; i <= 64; i++) {
+      const a = -bandA0 + (i / 64) * 2 * bandA0;
+      const t = p.rootBandT * Math.pow(Math.max(0, Math.cos((a / bandA0) * (Math.PI / 2))), 0.5);
+      rb.push(crownPt(a, t, p.seamR * 0.4));
+    }
+    g.add(tube(rb, p.seamR * 1.2, mats.trim, false, 96));
+  }
   // back opening border
   const ybB = capBaseY(p, Math.PI);
   const arch: THREE.Vector3[] = [];
@@ -424,7 +445,8 @@ export function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THR
   bg.setIndex(bi);
   bg.computeVertexNormals();
   const brim = new THREE.Mesh(bg, mats.body);
-  brim.castShadow = true;
+  brim.name = "capBrim";
+  brim.castShadow = false; // its contact shade is baked; a cast shadow blacked out the crown front
   g.add(brim);
   // rolled purple edge round the brim outline
   // it runs into the headband at both ends instead of stopping in a knob
@@ -468,7 +490,7 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   for (let i = 0; i <= 24; i++) {
     // flat-ish top that rolls over a fat rounded lip
     const a = (i / 24) * Math.PI;
-    lidProfile.push(new THREE.Vector2(R * 0.985 + Math.sin(a) * 0.045, 0.045 * Math.cos(a)));
+    lidProfile.push(new THREE.Vector2(R * 0.985 + Math.sin(a) * 0.032, 0.034 * Math.cos(a)));
   }
   lidProfile.unshift(new THREE.Vector2(0, 0.075), new THREE.Vector2(R * 0.7, 0.06));
   lidProfile.reverse();
@@ -478,7 +500,7 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   g.add(lid);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.99, 0.032, 10, 48), mats.trim);
   ring.rotation.x = Math.PI / 2;
-  ring.position.y = H / 2 - 0.13;
+  ring.position.y = H / 2 - 0.075; // right under the lid's rolled rim
   g.add(ring);
   // straw: up from the lid, then bent sideways
   const s0 = new THREE.Vector3(0, H / 2 + 0.1, 0);
@@ -606,9 +628,46 @@ function bakeOcclusion(geo: THREE.BufferGeometry, occluders: THREE.Object3D[], r
       if (along <= 0.05) continue;
       s += along / (1 + 120 * d2);
     }
-    occ[i] = 1 - 0.7 * (1 - Math.exp(-0.08 * s));
+    occ[i] = 1 - 0.8 * (1 - Math.exp(-0.11 * s));
   }
   geo.userData.occ = occ;
+}
+
+/** Same contact occlusion for a part (arm, paw, brim, crown), written into its vertex colours. */
+function bakePartOcclusion(mesh: THREE.Mesh, occluders: THREE.Object3D[], root: THREE.Object3D, strength = 0.75, rate = 0.11) {
+  root.updateMatrixWorld(true);
+  const samples: THREE.Vector3[] = [];
+  const v = new THREE.Vector3();
+  for (const o of occluders)
+    o.traverse((m) => {
+      if (!(m instanceof THREE.Mesh) || m === mesh || !m.visible) return;
+      const pa = m.geometry.attributes.position as THREE.BufferAttribute;
+      const step = Math.max(1, Math.floor(pa.count / 1500));
+      for (let i = 0; i < pa.count; i += step) samples.push(v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld).clone());
+    });
+  const geo = mesh.geometry;
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const nrm = geo.attributes.normal as THREE.BufferAttribute;
+  const col = geo.attributes.color as THREE.BufferAttribute;
+  const nm = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+    n.fromBufferAttribute(nrm, i).applyMatrix3(nm).normalize();
+    let sum = 0;
+    for (const q of samples) {
+      const dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > 0.16) continue;
+      const along = (dx * n.x + dy * n.y + dz * n.z) / Math.sqrt(d2 + 1e-6);
+      if (along <= 0.05) continue;
+      sum += along / (1 + 120 * d2);
+    }
+    const o = 1 - strength * (1 - Math.exp(-rate * sum));
+    col.setXYZ(i, col.getX(i) * o, col.getY(i) * o, col.getZ(i) * o);
+  }
+  col.needsUpdate = true;
 }
 
 
@@ -623,16 +682,18 @@ function seatCap(p: MochiParams, cap: THREE.Object3D) {
     const a = (i / 48) * Math.PI * 2;
     ring.push(capCrownPt(p, a, 0).applyMatrix4(cap.matrix).sub(BODY_OFFSET_V));
   }
-  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cap.quaternion);
-  const worst = (s: number) => {
-    let m = 0;
-    for (const q of ring) m = Math.max(m, bodyField(q.x - up.x * s, q.y - up.y * s, q.z - up.z * s));
-    return m;
+  // drop it straight down (it is worn tipped back, so its own up axis points sideways)
+  // until about a third of the band rests in the clay; capSink then presses it in further
+  const up = new THREE.Vector3(0, 1, 0);
+  const inside = (s: number) => {
+    let k = 0;
+    for (const q of ring) if (bodyField(q.x - up.x * s, q.y - up.y * s, q.z - up.z * s) < 1) k++;
+    return k / ring.length;
   };
-  let lo = -0.6, hi = 0.8; // s > 0 moves the cap down into the head
+  let lo = -0.6, hi = 1.4; // s > 0 moves the cap down into the head
   for (let i = 0; i < 30; i++) {
     const m = (lo + hi) / 2;
-    if (worst(m) > 1) lo = m;
+    if (inside(m) < 0.35) lo = m;
     else hi = m;
   }
   cap.position.addScaledVector(up, -(hi + p.capSink));
@@ -712,8 +773,8 @@ export function createMochiRig(): MascotRigHandles {
   const cupGroup = buildCup(p, { cup: limeBrightMat, trim: purpleTrimMat });
   const paw = new THREE.Mesh(new THREE.SphereGeometry(p.pawR, 32, 24), limeMat);
   // plush oval mitt wrapped round the cup's outer side at mid-height (as in the sheet)
-  paw.scale.set(0.8, 1.15, 0.9);
-  paw.position.set(-p.cupR * 0.9, -p.cupH * 0.05, p.cupR * 0.3);
+  paw.scale.set(0.8, 1.0, 0.85);
+  paw.position.set(-p.cupR * 0.42, -p.cupH * 0.04, p.cupR * 1.0);
   paw.castShadow = true;
   rightArmHoldGroup.add(cupGroup, paw);
   const pawRest = paw.position.clone();
@@ -721,7 +782,26 @@ export function createMochiRig(): MascotRigHandles {
   rightArmHoldGroup.rotation.set(0, p.cupRy, p.cupRz);
   bodyPivot.add(rightArmHoldGroup);
 
-  if (MOCHI_BUILD.bakeAO) bakeOcclusion(bodyGeo, [capGroup, leftArmGroup, rightArmHoldGroup], root);
+  // clay parts carry vertex colours so they can hold baked contact shading (white = unshaded)
+  limeMat.vertexColors = true;
+  root.traverse((o) => {
+    // every part takes the key light's soft shadow: the body shades the free arm's inner side, the cap the head
+    if (o instanceof THREE.Mesh) o.receiveShadow = true;
+    if (o instanceof THREE.Mesh && o.material === limeMat && !o.geometry.attributes.color) {
+      const n = o.geometry.attributes.position.count;
+      o.geometry.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    }
+  });
+  if (MOCHI_BUILD.bakeAO) {
+    bakeOcclusion(bodyGeo, [capGroup, leftArmGroup, rightArmHoldGroup], root);
+    // the free arm and paw darken where they press on the body; the brim and crown where they meet each other and the head
+    bakePartOcclusion(arm, [bodyMesh], root, 0.92, 0.3);
+    bakePartOcclusion(paw, [bodyMesh, cupGroup], root, 0.85, 0.25);
+    const crown = capGroup.getObjectByName("capCrown") as THREE.Mesh;
+    const brimM = capGroup.getObjectByName("capBrim") as THREE.Mesh;
+    bakePartOcclusion(brimM, [crown, bodyMesh], root, 0.5);
+    bakePartOcclusion(crown, [brimM, bodyMesh], root, 0.4);
+  }
   const custom: MascotCustomization = { ...DEFAULT_MASCOT_CUSTOMIZATION };
   paintBody(bodyGeo, new THREE.Color(custom.bodyColor));
 
@@ -900,12 +980,12 @@ export function createMochiRig(): MascotRigHandles {
 
 /** Lighting knobs (tuned against the reference sheet's colours in the debug lab). */
 export const MOCHI_LIGHT = {
-  exposure: 0.953,
-  env: 0.342,
-  hemi: 1.0,
+  exposure: 1.05,
+  env: 0.28,
+  hemi: 0.6,
   hemiSky: 0xfffcf2,
   hemiGround: 0xc9b4ec,
-  key: 1.242,
+  key: 2.0,
   keyX: -2.5,
   keyY: 4.0,
   keyZ: 3.0,
@@ -921,7 +1001,7 @@ export function setupMochiLighting(
 ) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // honours shadow.radius: soft clay shadows like the sheet
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   const envTarget = pmremGenerator.fromScene(new RoomEnvironmentClass(), 0.04);
   scene.environment = envTarget.texture;
@@ -935,7 +1015,9 @@ export function setupMochiLighting(
   key.shadow.camera.left = key.shadow.camera.bottom = -2.6;
   key.shadow.camera.right = key.shadow.camera.top = 2.6;
   key.shadow.bias = -0.0005;
-  key.shadow.radius = 6;
+  key.shadow.normalBias = 0.03; // no acne stripes on the small curved parts
+  key.shadow.radius = 10;
+  key.shadow.blurSamples = 16;
   scene.add(key);
   const fill = new THREE.DirectionalLight(0xf0e6ff);
   fill.position.set(3.5, 1.2, 3.0);
