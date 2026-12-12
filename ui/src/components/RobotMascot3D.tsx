@@ -301,12 +301,13 @@ export const RobotMascot3D: React.FC<RobotMascot3DProps> = ({
       0.1,
       50
     );
+    // Framed for the egg body + cap, which reaches about y = 1.7 (feet at -1).
     if (miniRef.current) {
-      camera.position.set(0, 0.2, 4.05);
-      camera.lookAt(0, 0.08, 0);
+      camera.position.set(0, 0.42, 4.5);
+      camera.lookAt(0, 0.3, 0);
     } else {
-      camera.position.set(0, 0.36, 5.45);
-      camera.lookAt(0, 0.06, 0);
+      camera.position.set(0, 0.58, 6.0);
+      camera.lookAt(0, 0.3, 0);
     }
 
     const { pmremGenerator, envTarget, rimLight } = setupMascotStudioLighting(
