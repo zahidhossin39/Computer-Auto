@@ -61,14 +61,14 @@ export const MOCHI_PARAMS = {
   pipeR: 0.055, // headband
   btnR: 0.15,
   btnH: 0.085,
-  brimSpan: 1.191, // brim root half-angle round the base
+  brimSpan: 1.174, // brim root half-angle round the base
   brimFlare: 0.02,
-  brimReach: 0.962, // how far the tip sits past the crown front
-  brimHinge: 0.7, // 0 = each strip hinges on its own root, 1 = the whole brim flips about one axis like a stiff plate
+  brimReach: 0.975, // how far the tip sits past the crown front
+  brimHinge: 0.55, // 0 = each strip hinges on its own root, 1 = the whole brim flips about one axis like a stiff plate
   brimTipW: 1.0, // outline width at the tip relative to the root span
   brimSq: 3.0, // outline squareness seen from above
   brimPitch: -0.45, // slope of the brim away from its root
-  brimCurl: 0.15, // extra rise toward the tip
+  brimCurl: 0.167, // extra rise toward the tip
   brimCamber: 0.1, // centre of the brim higher than its side edges
   brimFlip: 1.32, // how Mochi wears it: brim hinged up round its root (0 = as in the blueprint)
   brimTh: 0.04,
