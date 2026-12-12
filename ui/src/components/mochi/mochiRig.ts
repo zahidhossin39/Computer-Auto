@@ -490,7 +490,16 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   const g = new THREE.Group();
   const H = p.cupH;
   const R = p.cupR;
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.86, H, 40, 1), mats.cup);
+  // tapered wall with a softly rounded bottom edge (lathe: bottom centre, round corner, up the wall)
+  const wall: THREE.Vector2[] = [new THREE.Vector2(0, -H / 2)];
+  const rb = 0.07;
+  const rBot = R * 0.86;
+  for (let i = 0; i <= 8; i++) {
+    const a = -Math.PI / 2 + (i / 8) * (Math.PI / 2);
+    wall.push(new THREE.Vector2(rBot - rb + Math.cos(a) * rb, -H / 2 + rb + Math.sin(a) * rb));
+  }
+  wall.push(new THREE.Vector2(R, H / 2));
+  const body = new THREE.Mesh(new THREE.LatheGeometry(wall, 40), mats.cup);
   body.castShadow = true;
   g.add(body);
   // rounded bottom edge and lid
@@ -498,9 +507,9 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   for (let i = 0; i <= 24; i++) {
     // flat-ish top that rolls over a fat rounded lip
     const a = (i / 24) * Math.PI;
-    lidProfile.push(new THREE.Vector2(R * 0.985 + Math.sin(a) * 0.032, 0.034 * Math.cos(a)));
+    lidProfile.push(new THREE.Vector2(R * 0.99 + Math.sin(a) * 0.05, 0.048 * Math.cos(a))); // one fat lip, hiding the wall's top edge
   }
-  lidProfile.unshift(new THREE.Vector2(0, 0.075), new THREE.Vector2(R * 0.7, 0.06));
+  lidProfile.unshift(new THREE.Vector2(0, 0.085), new THREE.Vector2(R * 0.7, 0.072));
   lidProfile.reverse();
   const lid = new THREE.Mesh(new THREE.LatheGeometry(lidProfile, 48), mats.cup);
   lid.position.y = H / 2 + 0.02;
@@ -508,7 +517,7 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   g.add(lid);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.99, 0.032, 10, 48), mats.trim);
   ring.rotation.x = Math.PI / 2;
-  ring.position.y = H / 2 - 0.075; // right under the lid's rolled rim
+  ring.position.y = H / 2 - 0.105; // a small gap under the lid's rolled lip, as on the sheet
   g.add(ring);
   // straw: up from the lid, then bent sideways
   const s0 = new THREE.Vector3(0, H / 2 + 0.05, 0); // starts inside the lid so the open end is hidden
