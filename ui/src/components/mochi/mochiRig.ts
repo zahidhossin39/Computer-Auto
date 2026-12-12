@@ -31,7 +31,7 @@ export const MOCHI_PARAMS = {
   mouthW: 0.06,
   mouthR: 0.015,
   // belly x (angles)
-  bellyPhi: -0.03,
+  bellyPhi: -0.065,
   bellyEl: -0.5,
   bellySize: 0.135,
   // cap placement on the head (fitted to the mascot sheet)
@@ -725,7 +725,7 @@ export function createMochiRig(): MascotRigHandles {
   const bodyPivot = new THREE.Group();
   floatGroup.add(bodyPivot);
 
-  const clay = (hex: number, rough = 0.62) =>
+  const clay = (hex: number, rough = 0.74) =>
     new THREE.MeshPhysicalMaterial({ color: hex, roughness: rough, metalness: 0, sheen: 0.2, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xf4f6d0) });
   const bodyMat = clay(0xffffff);
   bodyMat.vertexColors = true;
@@ -734,6 +734,7 @@ export function createMochiRig(): MascotRigHandles {
   const purpleTrimMat = clay(0x877295, 0.55);
   const plumFeatureMat = clay(0x6f5a7e, 0.9);
   plumFeatureMat.sheen = 0;
+  plumFeatureMat.specularIntensity = 0.15; // matte eyes and stitches, no glints
   const freckleMat = clay(0x9fb23e);
   const capInnerMat = new THREE.MeshStandardMaterial({ color: 0x84953a, roughness: 0.9 });
 
@@ -750,12 +751,12 @@ export function createMochiRig(): MascotRigHandles {
   // belly x
   const belly = new THREE.Group();
   for (const s of [-1, 1]) {
-    const c = capsule(p.bellySize, 0.028, plumFeatureMat);
+    const c = capsule(p.bellySize, 0.019, plumFeatureMat); // thin strokes pressed into the clay
     c.rotation.z = (s * Math.PI) / 4;
     c.scale.z = 0.5;
     belly.add(c);
   }
-  placeOnBody(p, belly, p.bellyPhi, p.bellyEl, 0.0);
+  placeOnBody(p, belly, p.bellyPhi, p.bellyEl, -0.006);
   bodyPivot.add(belly);
 
   // freckles on the character's left cheek
