@@ -137,6 +137,12 @@ export function getInnerFaceZ(x: number, y: number): number {
  * Builds the seamless closed plump egg-mochi body with an analytical C2-smooth
  * recessed stadium face hood, subtle rolled clay rim, and rich vertex colors.
  */
+/** Resting turn of the whole character (radians): a slight 3/4 view, as in the reference sheet. */
+const REST_YAW = -0.18;
+
+/** Crown radius of the cap before scaling (cap-space units). */
+const CAP_R = 0.635;
+
 function buildSculptedBodyGeometry(): THREE.BufferGeometry {
   const rawBox = new THREE.BoxGeometry(1, 1, 1, 68, 68, 68);
   rawBox.deleteAttribute("uv");
@@ -553,12 +559,12 @@ function bodySurfaceRadius(u: THREE.Vector3): number {
  * pushed out. The old cap was a 0.424-radius circle at a height where the head is ~0.54 wide,
  * so the band sank into the head and the head bulged out over it on both sides.
  */
-function makeCapFit(position: THREE.Vector3, rotation: THREE.Euler) {
-  const toBody = new THREE.Matrix4().compose(position, new THREE.Quaternion().setFromEuler(rotation), new THREE.Vector3(1, 1, 1));
+function makeCapFit(position: THREE.Vector3, rotation: THREE.Euler, scale = 1) {
+  const toBody = new THREE.Matrix4().compose(position, new THREE.Quaternion().setFromEuler(rotation), new THREE.Vector3(scale, scale, scale));
   const toCap = toBody.clone().invert();
   const BAND = 0.34; // fraction of the crown height that hugs the head
   return (p: THREE.Vector3, v: number, radialOffset: number): THREE.Vector3 => {
-    const clearance = Math.max(0.004, 0.012 + radialOffset);
+    const clearance = Math.max(0.004, 0.012 + radialOffset) * scale;
     const q = p.clone().applyMatrix4(toBody);
     const len = q.length() || 1;
     const u = q.clone().divideScalar(len);
@@ -591,11 +597,12 @@ function buildBaseballCap(
 ): THREE.Group {
   const capGroup = new THREE.Group();
 
-  const R = 0.635;
-  const H = 0.56;
-  const cutHalfAngle = 0.42;
-  const cutBaseV = 0.065;
-  const cutTopV = 0.44;
+  const R = CAP_R;
+  const H = 0.82;
+  // Low, wide D-shaped snapback opening just above the band.
+  const cutHalfAngle = 0.37;
+  const cutBaseV = 0.05;
+  const cutTopV = 0.2;
 
   const domePoint = (
     theta: number,
@@ -606,9 +613,9 @@ function buildBaseballCap(
     const elev = clampedV * (Math.PI * 0.5);
     const cosE = Math.cos(elev);
     const sinE = Math.sin(elev);
-    const profileR = (R + radialOffset) * Math.pow(cosE, 0.78);
+    const profileR = (R + radialOffset) * Math.pow(cosE, 0.95);
     const baseDip = -0.022 * (1 - clampedV) * Math.pow(Math.cos(theta), 2);
-    const profileY = (H + radialOffset) * Math.pow(sinE, 0.86) + baseDip;
+    const profileY = (H + radialOffset) * Math.pow(sinE, 1.0) + baseDip;
     const p = new THREE.Vector3(
       Math.sin(theta) * profileR,
       profileY,
@@ -723,7 +730,7 @@ function buildBaseballCap(
   const headbandGeo = new THREE.TubeGeometry(
     headbandCurve,
     96,
-    0.024,
+    0.044,
     16,
     true
   );
@@ -741,7 +748,7 @@ function buildBaseballCap(
     archPts.push(domePoint(Math.PI + dTheta, v, 0.011));
   }
   const archCurve = new THREE.CatmullRomCurve3(archPts, false);
-  const archGeo = new THREE.TubeGeometry(archCurve, 40, 0.022, 14, false);
+  const archGeo = new THREE.TubeGeometry(archCurve, 40, 0.056, 14, false);
   const archMesh = new THREE.Mesh(archGeo, materials.purpleTrimMat);
   archMesh.castShadow = true;
   capGroup.add(archMesh);
@@ -765,20 +772,24 @@ function buildBaseballCap(
       seamPts.push(domePoint(theta, v, 0.008));
     }
     const seamCurve = new THREE.CatmullRomCurve3(seamPts);
-    const seamGeo = new THREE.TubeGeometry(seamCurve, 24, 0.0155, 12, false);
+    const seamGeo = new THREE.TubeGeometry(seamCurve, 24, 0.03, 12, false);
     const seamMesh = new THREE.Mesh(seamGeo, materials.purpleTrimMat);
     capGroup.add(seamMesh);
   }
 
   // 6. Cute lime crown button (squatchee) at apex
-  const buttonGeo = new THREE.SphereGeometry(0.046, 20, 16);
+  const buttonGeo = new THREE.SphereGeometry(0.12, 20, 16);
   buttonGeo.scale(1, 0.65, 1);
   const buttonMesh = new THREE.Mesh(buttonGeo, materials.limeBrightMat);
-  buttonMesh.position.set(0, H + 0.014, 0);
+  buttonMesh.position.set(0, H + 0.03, 0);
   capGroup.add(buttonMesh);
 
   // 7. Bright chartreuse-lime upturned J-scoop visor + continuous purple outer perimeter piping
   const brimHalfSpan = 0.95;
+  const BRIM_REACH = 0.44;
+  const BRIM_LIFT = 0.3; // visor rises gently away from the crown
+  const BRIM_CURL = 0.2; // tip curls up like a spoon
+  const BRIM_DISH = 0.045; // sides rise a little, so the visor is a shallow dish
   const brimU = 44;
   const brimV = 16;
 
@@ -787,15 +798,15 @@ function buildBaseballCap(
     const rootPt = domePoint(theta, 0.025, 0.004);
     const crescent = Math.cos(s * Math.PI * 0.5);
     const wingBias = 1.0 - 0.1 * s;
-    const reach = 0.37 * Math.pow(crescent, 0.82) * wingBias * w;
+    const reach = BRIM_REACH * Math.pow(crescent, 0.25) * wingBias * w;
 
     const dirX = Math.sin(theta * 0.78);
     const dirZ = Math.cos(theta * 0.78);
     const liftY =
-      reach * 0.36 +
-      0.08 * w * w * crescent +
-      0.024 * Math.sin(w * Math.PI) * crescent -
-      0.016 * s * s * w;
+      reach * BRIM_LIFT +
+      BRIM_CURL * w * w * crescent +
+      0.024 * Math.sin(w * Math.PI) * crescent +
+      BRIM_DISH * s * s * w;
 
     return new THREE.Vector3(
       rootPt.x + dirX * reach,
@@ -804,7 +815,7 @@ function buildBaseballCap(
     );
   };
 
-  const brimThickness = 0.032;
+  const brimThickness = 0.085;
   const brimPos: number[] = [];
   const brimNormals: number[] = [];
   const brimIdx: number[] = [];
@@ -876,13 +887,19 @@ function buildBaseballCap(
   const brimEdgeGeo = new THREE.TubeGeometry(
     brimEdgeCurve,
     56,
-    0.022,
+    0.036,
     14,
     false
   );
   const brimEdgeMesh = new THREE.Mesh(brimEdgeGeo, materials.purpleTrimMat);
   brimEdgeMesh.castShadow = true;
   capGroup.add(brimEdgeMesh);
+
+  // Purple seam where the visor meets the crown.
+  const rootPts: THREE.Vector3[] = [];
+  for (let iu = 0; iu <= brimU; iu++) rootPts.push(domePoint((iu / brimU) * 2 * brimHalfSpan - brimHalfSpan - 0.08, 0.05, 0.02));
+  const rootMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rootPts), 48, 0.032, 12, false), materials.purpleTrimMat);
+  capGroup.add(rootMesh);
 
   capGroup.userData.capMats = {
     domeMat: doubleSidedLime,
@@ -1164,15 +1181,29 @@ export function createMascotRig(): MascotRigHandles {
   bellyStitchGroup.add(stitch1, stitch2);
   floatGroup.add(bellyStitchGroup);
 
-  // 4. Sideways 6-Panel Baseball Cap seated snugly on the broad dome
-  const capPosition = new THREE.Vector3(0.08, 0.63, 0.0);
-  const capRotation = new THREE.Euler(-0.12, -1.15, -0.1, "YXZ");
+  // 4. Small 6-panel cap perched on the crown of the head, brim pointing forward-right
+  // (the character's right) and tipped up, crown leaning back-left, as in the reference sheet.
+  // Values were matched view by view against the reference sheet (see the cap commit message).
+  const capRotation = new THREE.Euler(-0.42, -0.9, 0.38, "YXZ");
+  const capScale = 0.73;
+  const CAP_SEAT_LEAN = 0.2;
+  const CAP_SEAT_LIFT = 0.03;
+  const CAP_SEAT_SHIFT_X = 0.2; // sits toward the head's upper right, like the reference
+  // Seat it: the rim is a circle of radius rimR in the cap's tilted plane. Slide the cap along
+  // its own up axis until that circle lies on the head, so the tilt never buries one side.
+  const capUp = new THREE.Vector3(0, 1, 0).applyEuler(capRotation);
+  const rimR = CAP_R * capScale;
+  // Seat mostly straight up: the crown stays centred over the head while the cap itself leans.
+  const seatDir = new THREE.Vector3(0, 1, 0).lerp(capUp, CAP_SEAT_LEAN).add(new THREE.Vector3(CAP_SEAT_SHIFT_X, 0, 0)).normalize();
+  const headR = bodySurfaceRadius(seatDir);
+  const capPosition = seatDir.multiplyScalar(Math.sqrt(Math.max(0, headR * headR - rimR * rimR)) + CAP_SEAT_LIFT);
   const capGroup = buildBaseballCap(
     { limeMat, limeBrightMat, purpleTrimMat, capInnerMat },
-    makeCapFit(capPosition, capRotation)
+    makeCapFit(capPosition, capRotation, capScale)
   );
   capGroup.position.copy(capPosition);
   capGroup.rotation.copy(capRotation);
+  capGroup.scale.setScalar(capScale);
   floatGroup.add(capGroup);
 
   // 5. Left Arm (+X in Front View): closed manifold sculpted bean arm tucked snugly along the hip
@@ -1689,7 +1720,8 @@ export function createMascotRig(): MascotRigHandles {
         : Math.sin(t * bobFreq * 2) * 0.01;
     floatGroup.scale.set(1 + squish, 1 - squish * 0.85, 1 + squish * 0.5);
 
-    const targetRotY = pointerX * 0.26 + targetYawOffset + clickSpin;
+    // REST_YAW: at rest Mochi is turned slightly, like the front views of the reference sheet.
+    const targetRotY = REST_YAW + pointerX * 0.26 + targetYawOffset + clickSpin;
     const targetRotX = -pointerY * 0.15 + targetPitchOffset;
     const targetRotZ = targetRollOffset;
 
