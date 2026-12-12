@@ -96,13 +96,23 @@ export const MOCHI_PARAMS = {
   cupH: 0.72,
   cupR: 0.33,
   pawR: 0.2,
-  sipRx: -0.307,
-  sipRy: -0.447,
-  sipRz: -0.2,
-  strawLean: 0.071, // how far the straw tips over in the cup toward the lips while sipping
+  sipRx: -0.473,
+  sipRy: -0.47,
+  sipRz: -0.154,
+  strawLean: -0.095, // how far the straw tips over in the cup toward the lips while sipping
   strawLift: -0.08, // straw slides along itself while sipping (< 0: pushed into the cup, so only a short stem shows)
   strawR: 0.052, // straw tube radius
   strawBend: 1.136,
+  // listening pose (sheet's second view): cup lifted beside the face, as offsets from the resting hold
+  nearDx: 0.425,
+  nearDy: 0.182,
+  nearDz: 1.036,
+  nearRx: -0.181,
+  nearRy: 0.341,
+  nearRz: -0.473,
+  nearScale: 0.817, // the sheet draws the cup and paw smaller in the listening and sipping views
+  sipScale: 0.917,
+  sipReach: 0.096, // straw tip stands this far out from the pursed lips
 };
 export type MochiParams = typeof MOCHI_PARAMS;
 /** Build switches (the lab turns the slow occlusion bake off while searching). */
@@ -892,7 +902,7 @@ export function createMochiRig(): MascotRigHandles {
   const sipRot = new THREE.Euler(p.sipRx, p.sipRy, p.sipRz);
   // the pursed mouth sits a little below the resting smile
   // straw tip goes into the left side of the pursed "C" mouth, below the closed eyes
-  const mouth = bodyPointAt(p, p.facePhi + p.puckerDx - 0.005, p.faceEl + p.mouthDy - 0.055, 0.03).pos;
+  const mouth = bodyPointAt(p, p.facePhi + p.puckerDx - 0.005, p.faceEl + p.mouthDy - 0.055, p.sipReach).pos;
   // while sipping the straw is pushed down into the cup, so the cup rides high by the face
   const strawDrop = 0.0; // full straw shows between lid and lips, as on the sheet
   const strawObj = cupGroup.userData.straw as THREE.Object3D;
@@ -902,10 +912,10 @@ export function createMochiRig(): MascotRigHandles {
   const leanAbout = (v: THREE.Vector3, k: number) => v.clone().sub(strawPivot).applyQuaternion(leanQ(k)).add(strawPivot);
   const liftAlong = (k: number) => new THREE.Vector3(0, p.strawLift * k, 0).applyQuaternion(leanQ(k));
   const tipLocal = leanAbout(cupGroup.userData.strawTip as THREE.Vector3, 1).add(liftAlong(1)).add(new THREE.Vector3(0, -strawDrop, 0));
-  const sipPos = mouth.sub(tipLocal.clone().applyEuler(sipRot));
+  const sipPos = mouth.sub(tipLocal.clone().multiplyScalar(p.sipScale).applyEuler(sipRot));
   // listening: cup lifted beside the face, straw tip resting near the cheek (the sheet's second pose)
-  const nearRot = new THREE.Euler(cupRest.rot.x, cupRest.rot.y, cupRest.rot.z - 0.5);
-  const nearPos = cupRest.pos.clone().add(new THREE.Vector3(0.17, 0.1, 0.42)); // straw tip up by the face window
+  const nearRot = new THREE.Euler(cupRest.rot.x + p.nearRx, cupRest.rot.y + p.nearRy, cupRest.rot.z + p.nearRz);
+  const nearPos = cupRest.pos.clone().add(new THREE.Vector3(p.nearDx, p.nearDy, p.nearDz)); // straw tip up by the face window
 
   let blink = 0;
   let nextBlink = 2.5;
@@ -926,6 +936,7 @@ export function createMochiRig(): MascotRigHandles {
     const baseRot = lerpEuler(cupRest.rot, nearRot, near);
     rightArmHoldGroup.position.lerpVectors(basePos, sipPos, sip);
     rightArmHoldGroup.rotation.copy(lerpEuler(baseRot, sipRot, sip));
+    rightArmHoldGroup.scale.setScalar(THREE.MathUtils.lerp(THREE.MathUtils.lerp(1, p.nearScale, near), p.sipScale, sip));
     strawObj.quaternion.copy(leanQ(sip));
     strawObj.position.copy(strawPivot).sub(strawPivot.clone().applyQuaternion(strawObj.quaternion));
     strawObj.position.add(liftAlong(sip));
@@ -984,9 +995,11 @@ export function createMochiRig(): MascotRigHandles {
     paintBody(bodyGeo, bodyCol);
     limeMat.color.copy(bodyCol);
     limeBrightMat.color.set(custom.cupColor);
-    // the sheet's purple reads warmer (dusty mauve) under this light than the raw preset colour
-    purpleTrimMat.color.set(custom.trimColor).offsetHSL(0.07, -0.06, 0.04);
-    plumFeatureMat.color.set(custom.trimColor).offsetHSL(0.07, -0.1, -0.03);
+    // the sheet's purple reads warmer (dusty mauve) under this light than the raw preset colour;
+    // the stronger shift is sampled from the sheet (piping 127,106,121) so it only applies to the sheet's own matcha trim
+    const sheetTrim = custom.trimColor.toLowerCase() === "#877295";
+    purpleTrimMat.color.set(custom.trimColor).offsetHSL(sheetTrim ? 0.16 : 0.07, sheetTrim ? -0.16 : -0.06, sheetTrim ? 0.06 : 0.04);
+    plumFeatureMat.color.set(custom.trimColor).offsetHSL(sheetTrim ? 0.14 : 0.07, sheetTrim ? -0.14 : -0.1, -0.03);
     freckleMat.color.copy(bodyCol).offsetHSL(0, 0, -0.08);
     capGroup.visible = custom.showCap;
     rightArmHoldGroup.visible = custom.showCup;
