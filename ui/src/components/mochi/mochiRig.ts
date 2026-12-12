@@ -17,61 +17,61 @@ export const MOCHI_PARAMS = {
   faceEl: 0.457,
   faceHalfW: 0.491,
   faceHalfH: 0.241,
-  faceExp: 3.2,
+  faceExp: 2.6,
   faceRecess: 0.06,
   faceLip: 0.018,
-  faceRim: 0.14,
+  faceRim: 0.2,
   // eyes / mouth (angles relative to the face centre)
   eyeDx: 0.228,
   eyeDy: 0.004,
-  eyeLen: 0.1,
-  eyeR: 0.04,
+  eyeLen: 0.08,
+  eyeR: 0.045,
   mouthDy: -0.032,
-  mouthW: 0.077,
+  mouthW: 0.065,
   mouthR: 0.015,
   // belly x (angles)
   bellyPhi: -0.03,
   bellyEl: -0.475,
-  bellySize: 0.15,
+  bellySize: 0.135,
   // cap
   capX: 0.3054,
   capY: 1.1291,
-  capZ: 0.0617,
+  capZ: 0.0963,
   capRx: 0.1,
-  capRy: -0.5325,
+  capRy: -0.5001,
   capRz: -0.337,
   capSink: 0.015,
-  capScale: 0.481,
-  capH: 1.0458,
+  capScale: 0.4875,
+  capH: 1.1841,
   capDepth: 1.08,
-  brimSpan: 0.8735,
-  brimReach: 1.2277,
+  brimSpan: 0.8562,
+  brimReach: 1.1701,
   brimPitch: 0.55,
-  brimCurl: 0.076,
-  brimTip: 0.6298,
+  brimCurl: 0.1302,
+  brimTip: 0.633,
   pipeR: 0.075,
   // free arm (character's left, +x)
-  armX: 0.8788,
-  armY: -0.1833,
-  armZ: 0.048,
-  armRx: -0.0183,
+  armX: 0.8302,
+  armY: -0.1993,
+  armZ: 0.1786,
+  armRx: -0.0783,
   armRz: 0.0284,
-  armLen: 0.5318,
-  armW: 0.2527,
-  armD: 0.3,
+  armLen: 0.5,
+  armW: 0.3308,
+  armD: 0.308,
   // cup arm (character's right, -x)
-  cupX: -0.8549,
-  cupY: -0.1744,
-  cupZ: 0.2541,
-  cupRy: -0.1729,
-  cupRz: -0.1613,
-  cupH: 0.7912,
-  cupR: 0.3042,
-  pawR: 0.2436,
-  sipRx: 0.3836,
-  sipRy: 0.2561,
-  sipRz: -0.3406,
-  strawBend: 0.9666,
+  cupX: -0.9435,
+  cupY: -0.2319,
+  cupZ: 0.2771,
+  cupRy: -0.3649,
+  cupRz: 0.1806,
+  cupH: 0.8,
+  cupR: 0.33,
+  pawR: 0.2,
+  sipRx: 0.0,
+  sipRy: 0.2,
+  sipRz: -0.3,
+  strawBend: 1.209,
 };
 export type MochiParams = typeof MOCHI_PARAMS;
 /** Build switches (the lab turns the slow occlusion bake off while searching). */
@@ -222,7 +222,7 @@ function paintBody(geo: THREE.BufferGeometry, body: THREE.Color) {
   const rim: Float32Array = geo.userData.rim;
   const occ: Float32Array | undefined = geo.userData.occ;
   const col = geo.attributes.color as THREE.BufferAttribute;
-  const plate = body.clone().lerp(new THREE.Color(0xf4f2a8), 0.45);
+  const plate = body.clone().lerp(new THREE.Color(0xf4f2a8), 0.38);
   const c = new THREE.Color();
   for (let i = 0; i < col.count; i++) {
     c.copy(body).lerp(plate, face[i]);
@@ -358,7 +358,7 @@ function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THREE.Mate
   };
   const bv: number[] = [];
   const bi: number[] = [];
-  const th = 0.05;
+  const th = 0.09;
   for (const side of [0, 1]) {
     for (let j = 0; j <= nv; j++)
       for (let i = 0; i <= nu; i++) {
@@ -420,25 +420,21 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   body.castShadow = true;
   g.add(body);
   // rounded bottom edge and lid
-  const bottom = new THREE.Mesh(new THREE.TorusGeometry(R * 0.82, 0.04, 10, 40), mats.cup);
-  bottom.rotation.x = Math.PI / 2;
-  bottom.position.y = -H / 2 + 0.03;
-  g.add(bottom);
   const lidProfile: THREE.Vector2[] = [];
   for (let i = 0; i <= 24; i++) {
     // flat-ish top that rolls over a fat rounded lip
     const a = (i / 24) * Math.PI;
-    lidProfile.push(new THREE.Vector2(R * 0.98 + Math.sin(a) * 0.075, 0.075 * Math.cos(a)));
+    lidProfile.push(new THREE.Vector2(R * 0.985 + Math.sin(a) * 0.045, 0.045 * Math.cos(a)));
   }
-  lidProfile.unshift(new THREE.Vector2(0, 0.1), new THREE.Vector2(R * 0.6, 0.095));
+  lidProfile.unshift(new THREE.Vector2(0, 0.075), new THREE.Vector2(R * 0.7, 0.06));
   lidProfile.reverse();
   const lid = new THREE.Mesh(new THREE.LatheGeometry(lidProfile, 48), mats.cup);
   lid.position.y = H / 2 + 0.02;
   lid.castShadow = true;
   g.add(lid);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.985, 0.03, 10, 48), mats.trim);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.99, 0.032, 10, 48), mats.trim);
   ring.rotation.x = Math.PI / 2;
-  ring.position.y = H / 2 - 0.075;
+  ring.position.y = H / 2 - 0.13;
   g.add(ring);
   // straw: up from the lid, then bent sideways
   const s0 = new THREE.Vector3(0, H / 2 + 0.1, 0);
@@ -608,7 +604,8 @@ export function createMochiRig(): MascotRigHandles {
   const limeMat = clay(0xb5ca4a);
   const limeBrightMat = clay(0xbed252);
   const purpleTrimMat = clay(0x877295, 0.55);
-  const plumFeatureMat = clay(0x6f5a7e, 0.5);
+  const plumFeatureMat = clay(0x6f5a7e, 0.9);
+  plumFeatureMat.sheen = 0;
   const freckleMat = clay(0x9fb23e);
   const capInnerMat = new THREE.MeshStandardMaterial({ color: 0x5f6b25, roughness: 0.9 });
 
@@ -630,7 +627,7 @@ export function createMochiRig(): MascotRigHandles {
     c.scale.z = 0.5;
     belly.add(c);
   }
-  placeOnBody(p, belly, p.bellyPhi, p.bellyEl, 0.006);
+  placeOnBody(p, belly, p.bellyPhi, p.bellyEl, 0.0);
   bodyPivot.add(belly);
 
   // freckles on the character's left cheek
@@ -665,8 +662,8 @@ export function createMochiRig(): MascotRigHandles {
   const rightArmHoldGroup = new THREE.Group();
   const cupGroup = buildCup(p, { cup: limeBrightMat, trim: purpleTrimMat });
   const paw = new THREE.Mesh(new THREE.SphereGeometry(p.pawR, 32, 24), limeMat);
-  paw.scale.set(0.95, 1.15, 0.9);
-  paw.position.set(-p.cupR * 1.05, -p.cupH * 0.12, 0.02);
+  paw.scale.set(0.95, 1.05, 0.9);
+  paw.position.set(-p.cupR * 0.85, -p.cupH * 0.12, p.cupR * 0.6);
   paw.castShadow = true;
   rightArmHoldGroup.add(cupGroup, paw);
   rightArmHoldGroup.position.set(p.cupX, p.cupY, p.cupZ);
@@ -798,8 +795,9 @@ export function createMochiRig(): MascotRigHandles {
     paintBody(bodyGeo, bodyCol);
     limeMat.color.copy(bodyCol);
     limeBrightMat.color.set(custom.cupColor);
-    purpleTrimMat.color.set(custom.trimColor);
-    plumFeatureMat.color.set(custom.trimColor).offsetHSL(0, 0, -0.08);
+    // the sheet's purple reads warmer (dusty mauve) under this light than the raw preset colour
+    purpleTrimMat.color.set(custom.trimColor).offsetHSL(0.06, 0, 0.03);
+    plumFeatureMat.color.set(custom.trimColor).offsetHSL(0.06, 0, -0.04);
     freckleMat.color.copy(bodyCol).offsetHSL(0, 0, -0.08);
     capGroup.visible = custom.showCap;
     rightArmHoldGroup.visible = custom.showCup;
@@ -814,6 +812,7 @@ export function createMochiRig(): MascotRigHandles {
     (floorShadowMesh.material as THREE.Material).dispose();
   };
 
+  applyCustomization(custom);
   applyPose("ready", 0, 0);
   return {
     root,
@@ -837,17 +836,17 @@ export function createMochiRig(): MascotRigHandles {
 
 /** Lighting knobs (tuned against the reference sheet's colours in the debug lab). */
 export const MOCHI_LIGHT = {
-  exposure: 0.949,
-  env: 0.25,
-  hemi: 1.469,
+  exposure: 0.921,
+  env: 0.242,
+  hemi: 1.827,
   hemiSky: 0xfffcf2,
   hemiGround: 0xc9b4ec,
-  key: 0.893,
+  key: 0.919,
   keyX: -2.5,
-  keyY: 2.534,
-  keyZ: 2.034,
-  fill: 0.172,
-  rim: 0.4,
+  keyY: 0.627,
+  keyZ: 0.65,
+  fill: 0.0,
+  rim: 0.196,
 };
 
 /** Soft, low-contrast studio light like the reference: big key from upper left, lavender bounce. */
