@@ -35,14 +35,14 @@ export const MOCHI_PARAMS = {
   bellyEl: -0.5,
   bellySize: 0.135,
   // cap placement on the head (fitted to the mascot sheet)
-  capX: 0.176,
+  capX: 0.187,
   capY: 1.1291,
   capZ: -0.0085,
   capRx: -0.028,
   capRy: -0.85,
   capRz: -0.066,
   capSink: 0.0,
-  capScale: 0.465,
+  capScale: 0.462,
   // cap shape in its own frame (fitted to the cap blueprint): half crown width 1, brim toward +z
   capH: 1.06, // apex height above the side of the base
   capDepth: 1.03, // base half-depth front-to-back
@@ -55,15 +55,15 @@ export const MOCHI_PARAMS = {
   baseB: 0.1, // back of the base dips
   seamR: 0.0351,
   seamBow: 0, // the two seams beside the brim swing toward the front on their way up (radians at mid height)
-  seamPhase: 0.3, // turns the six seams round the crown relative to the brim
+  seamPhase: 0.346, // turns the six seams round the crown relative to the brim
   rootBand: 1, // front-panel arch over the brim root (the loop beside the brim edge on the sheet)
-  rootBandT: 0.8, // its height up the crown (radians of t)
+  rootBandT: 0.58, // its height up the crown (radians of t)
   pipeR: 0.055, // headband
   btnR: 0.15,
   btnH: 0.085,
-  brimSpan: 1.237, // brim root half-angle round the base
+  brimSpan: 1.191, // brim root half-angle round the base
   brimFlare: 0.02,
-  brimReach: 0.94, // how far the tip sits past the crown front
+  brimReach: 0.962, // how far the tip sits past the crown front
   brimTipW: 1.0, // outline width at the tip relative to the root span
   brimSq: 3.0, // outline squareness seen from above
   brimPitch: -0.45, // slope of the brim away from its root
@@ -75,7 +75,7 @@ export const MOCHI_PARAMS = {
   archW: 0.3825, // back opening half-width
   archH: 0.4625,
   archR: 0.06,
-  archPhase: 0.54, // turns the back opening round the crown away from straight behind the brim
+  archPhase: 0.39, // turns the back opening round the crown away from straight behind the brim
   // free arm (character's left, +x)
   armX: 0.81,
   armY: -0.1993,
@@ -885,8 +885,8 @@ export function createMochiRig(): MascotRigHandles {
   const tipLocal = leanAbout(cupGroup.userData.strawTip as THREE.Vector3, 1).add(new THREE.Vector3(0, -strawDrop, 0));
   const sipPos = mouth.sub(tipLocal.clone().applyEuler(sipRot));
   // listening: cup lifted beside the face, straw tip resting near the cheek (the sheet's second pose)
-  const nearRot = new THREE.Euler(cupRest.rot.x, cupRest.rot.y, cupRest.rot.z - 0.35);
-  const nearPos = cupRest.pos.clone().add(new THREE.Vector3(0.1, 0.15, 0.32)); // straw tip up by the face window
+  const nearRot = new THREE.Euler(cupRest.rot.x, cupRest.rot.y, cupRest.rot.z - 0.5);
+  const nearPos = cupRest.pos.clone().add(new THREE.Vector3(0.17, 0.1, 0.42)); // straw tip up by the face window
 
   let blink = 0;
   let nextBlink = 2.5;
