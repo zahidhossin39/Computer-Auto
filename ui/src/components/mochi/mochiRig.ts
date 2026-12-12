@@ -35,12 +35,12 @@ export const MOCHI_PARAMS = {
   bellyEl: -0.5,
   bellySize: 0.135,
   // cap placement on the head (fitted to the mascot sheet)
-  capX: 0.187,
+  capX: 0.217,
   capY: 1.1291,
-  capZ: -0.0085,
-  capRx: -0.028,
+  capZ: -0.0325,
+  capRx: 0.032,
   capRy: -0.85,
-  capRz: -0.066,
+  capRz: -0.102,
   capSink: 0.0,
   capScale: 0.462,
   // cap shape in its own frame (fitted to the cap blueprint): half crown width 1, brim toward +z
@@ -70,7 +70,7 @@ export const MOCHI_PARAMS = {
   brimPitch: -0.45, // slope of the brim away from its root
   brimCurl: 0.167, // extra rise toward the tip
   brimCamber: 0.1, // centre of the brim higher than its side edges
-  brimFlip: 1.32, // how Mochi wears it: brim hinged up round its root (0 = as in the blueprint)
+  brimFlip: 1.4, // how Mochi wears it: brim hinged up round its root (0 = as in the blueprint)
   brimTh: 0.04,
   brimPipeR: 0.045,
   archW: 0.3825, // back opening half-width
@@ -96,10 +96,12 @@ export const MOCHI_PARAMS = {
   cupH: 0.72,
   cupR: 0.33,
   pawR: 0.2,
-  sipRx: 0,
-  sipRy: -0.3,
-  sipRz: -0.12,
-  strawLean: 0.75, // how far the straw tips over in the cup toward the lips while sipping
+  sipRx: -0.307,
+  sipRy: -0.447,
+  sipRz: -0.2,
+  strawLean: 0.071, // how far the straw tips over in the cup toward the lips while sipping
+  strawLift: -0.08, // straw slides along itself while sipping (< 0: pushed into the cup, so only a short stem shows)
+  strawR: 0.052, // straw tube radius
   strawBend: 1.136,
 };
 export type MochiParams = typeof MOCHI_PARAMS;
@@ -130,6 +132,8 @@ function slice(t: number) {
   const a = BODY.A * env * (1 + BODY.k1 * t + BODY.k2 * t * t + BODY.k3 * t * t * t);
   return { a, b: a * (BODY.r0 + BODY.r1 * t), zc: BODY.c1 * t + BODY.c2 * t * t };
 }
+/** Depth of the back half relative to the front at height t: slimmer toward the top so the side view is a pear. */
+const backAt = (t: number) => (BODY.back ?? 1) + (BODY.backT ?? 0) * t;
 /** < 1 inside the raw (uncarved) body, in fit space (before BODY_OFFSET). */
 function bodyField(x: number, y: number, z: number): number {
   const t = (y - BODY.y0) / BODY.H;
@@ -137,7 +141,7 @@ function bodyField(x: number, y: number, z: number): number {
   const { a, b, zc } = slice(t);
   if (a < 1e-6) return 2;
   // the back half can be slimmer than the front (the side view shows an egg, not a ball); 1 = symmetric
-  const bz = z < zc ? b * BODY.back : b;
+  const bz = z < zc ? b * backAt(t) : b;
   return Math.pow(Math.abs(x / a), BODY.n) + Math.pow(Math.abs((z - zc) / bz), BODY.n);
 }
 /** Centre the angular coordinates (face window, features) are measured from. */
@@ -222,7 +226,7 @@ function buildBodyGeometry(p: MochiParams): THREE.BufferGeometry {
     for (let i = 0; i < NA; i++) {
       const g = (i / NA) * Math.PI * 2;
       const sn = Math.sin(g), cs = Math.cos(g);
-      const bz = cs < 0 ? b * BODY.back : b; // slimmer back half, same as bodyField
+      const bz = cs < 0 ? b * backAt(t) : b; // slimmer back half, same as bodyField
       push(a * Math.sign(sn) * Math.pow(Math.abs(sn), e), y, zc + bz * Math.sign(cs) * Math.pow(Math.abs(cs), e));
     }
   }
@@ -525,7 +529,7 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   ring.position.y = H / 2 - 0.105; // a small gap under the lid's rolled lip, as on the sheet
   g.add(ring);
   // straw: up from the lid, then bent sideways
-  const s0 = new THREE.Vector3(0, H / 2 + 0.05, 0); // starts inside the lid so the open end is hidden
+  const s0 = new THREE.Vector3(0, H / 2 - 0.3, 0); // starts deep in the cup so the open end stays hidden when it rides up
   const s1 = new THREE.Vector3(0, H / 2 + 0.36, 0);
   const s2 = s1.clone().add(new THREE.Vector3(Math.sin(p.strawBend) * 0.24, Math.cos(p.strawBend) * 0.24, 0));
   const straw = new THREE.Group();
@@ -538,7 +542,7 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   path.add(new THREE.LineCurve3(s0, s1a));
   path.add(new THREE.QuadraticBezierCurve3(s1a, s1, s1b));
   path.add(new THREE.LineCurve3(s1b, s2));
-  const strawTube = new THREE.Mesh(new THREE.TubeGeometry(path as unknown as THREE.Curve<THREE.Vector3>, 48, 0.042, 16, false), mats.cup);
+  const strawTube = new THREE.Mesh(new THREE.TubeGeometry(path as unknown as THREE.Curve<THREE.Vector3>, 64, p.strawR, 16, false), mats.cup);
   strawTube.castShadow = true;
   // the plum stripe runs down one side of the straw, following the bend
   const stripePts: THREE.Vector3[] = [];
@@ -546,10 +550,10 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
     const u = i / 40;
     const q = path.getPointAt(u);
     const tg = path.getTangentAt(u);
-    stripePts.push(q.add(new THREE.Vector3(-tg.y, tg.x, 0).multiplyScalar(0.034)).add(new THREE.Vector3(0, 0, 0.012)));
+    stripePts.push(q.add(new THREE.Vector3(-tg.y, tg.x, 0).multiplyScalar(p.strawR * 0.81)).add(new THREE.Vector3(0, 0, p.strawR * 0.29)));
   }
   const stripe = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(stripePts), 48, 0.015, 8, false), mats.trim);
-  const tipCap = new THREE.Mesh(new THREE.CircleGeometry(0.042, 16), mats.cup);
+  const tipCap = new THREE.Mesh(new THREE.CircleGeometry(p.strawR, 16), mats.cup);
   tipCap.position.copy(s2);
   tipCap.lookAt(s2.clone().add(d2));
   straw.add(strawTube, stripe, tipCap);
@@ -896,7 +900,8 @@ export function createMochiRig(): MascotRigHandles {
   const strawPivot = cupGroup.userData.strawBase as THREE.Vector3;
   const leanQ = (k: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -p.strawLean * k);
   const leanAbout = (v: THREE.Vector3, k: number) => v.clone().sub(strawPivot).applyQuaternion(leanQ(k)).add(strawPivot);
-  const tipLocal = leanAbout(cupGroup.userData.strawTip as THREE.Vector3, 1).add(new THREE.Vector3(0, -strawDrop, 0));
+  const liftAlong = (k: number) => new THREE.Vector3(0, p.strawLift * k, 0).applyQuaternion(leanQ(k));
+  const tipLocal = leanAbout(cupGroup.userData.strawTip as THREE.Vector3, 1).add(liftAlong(1)).add(new THREE.Vector3(0, -strawDrop, 0));
   const sipPos = mouth.sub(tipLocal.clone().applyEuler(sipRot));
   // listening: cup lifted beside the face, straw tip resting near the cheek (the sheet's second pose)
   const nearRot = new THREE.Euler(cupRest.rot.x, cupRest.rot.y, cupRest.rot.z - 0.5);
@@ -923,6 +928,7 @@ export function createMochiRig(): MascotRigHandles {
     rightArmHoldGroup.rotation.copy(lerpEuler(baseRot, sipRot, sip));
     strawObj.quaternion.copy(leanQ(sip));
     strawObj.position.copy(strawPivot).sub(strawPivot.clone().applyQuaternion(strawObj.quaternion));
+    strawObj.position.add(liftAlong(sip));
     strawObj.position.y -= strawDrop * sip;
     // the hand stays on the cup's outer side while the cup turns toward the face
     paw.position.copy(pawRest).applyAxisAngle(new THREE.Vector3(0, 1, 0), -p.sipRy * sip);
