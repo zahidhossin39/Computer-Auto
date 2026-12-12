@@ -13,16 +13,16 @@ import { BODY, BODY_OFFSET } from "./mochiData";
 /** Every tunable shape number. Angles in radians, lengths in body units (body is ~2 tall). */
 export const MOCHI_PARAMS = {
   // face window, in body angles: phi = azimuth from +Z toward +X, el = elevation
-  facePhi: 0.01,
-  faceEl: 0.457,
-  faceHalfW: 0.491,
-  faceHalfH: 0.241,
-  faceExp: 2.6,
+  facePhi: -0.015,
+  faceEl: 0.467,
+  faceHalfW: 0.53,
+  faceHalfH: 0.3,
+  faceExp: 2.2,
   faceRecess: 0.06,
   faceLip: 0.006,
   faceRim: 0.2,
   // eyes / mouth (angles relative to the face centre)
-  eyeDx: 0.228,
+  eyeDx: 0.25,
   puckerDx: -0.1, // pursed lips sit left of centre, under the left eye (sheet's sip pose)
   eyeDy: 0.02,
   eyeLen: 0.09,
