@@ -117,7 +117,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 
 /** Face window: centre height, half width, half height, and how much the features are scaled. */
 function faceParams() {
-  return { cy: 0.6, hx: 0.5, hy: 0.29, s: 1.35, rec: 0.03, puff: 0.045 };
+  return { cy: 0.62, hx: 0.5, hy: 0.24, s: 1.3, rec: 0.03, puff: 0.045 };
 }
 
 /** 1 at the face centre, falling to 0 past the edge: the soft pillow inside the face window. */
@@ -214,7 +214,7 @@ function buildSculptedBodyGeometry(): THREE.BufferGeometry {
     const yNorm = ny;
     const rx =
       0.905 -
-      0.068 * yNorm +
+      0.02 * yNorm +
       0.015 * Math.cos(yNorm * Math.PI * 0.5);
 
     const ry = 0.935;
@@ -543,9 +543,9 @@ function buildSculptedLeftArmGeometry(): THREE.BufferGeometry {
 
     // Long, chunky flipper hanging from shoulder height to the belly, as in the reference sheet.
     const fullerPaw = 1.0 + 0.14 * Math.sin((ny - 0.15) * Math.PI * 0.5);
-    const rx = 0.186 * fullerPaw;
-    const ry = 0.46;
-    const rz = 0.222 * fullerPaw;
+    const rx = 0.24 * fullerPaw;
+    const ry = 0.41;
+    const rz = 0.27 * fullerPaw;
 
     const t = (1 - ny) * 0.5;
     const curveX = 0.052 * Math.sin(t * Math.PI * 0.85);
@@ -592,7 +592,7 @@ function applyCapContactShadow(geo: THREE.BufferGeometry, bandPts: THREE.Vector3
 /** A point of the sculpted body for a unit direction `n` (same maths as buildSculptedBodyGeometry,
  * away from the face hood, which the cap never reaches). */
 function bodySurfacePoint(n: THREE.Vector3): THREE.Vector3 {
-  const rx = 0.905 - 0.068 * n.y + 0.015 * Math.cos(n.y * Math.PI * 0.5);
+  const rx = 0.905 - 0.02 * n.y + 0.015 * Math.cos(n.y * Math.PI * 0.5);
   const rz = rx * 0.955;
   let z = n.z * rz;
   if (n.z < 0) z -= 0.038 * -n.z * Math.max(0, 1 - Math.pow((n.y + 0.12) / 0.82, 2));
@@ -848,9 +848,9 @@ function buildBaseballCap(
 
   // 7. Bright chartreuse-lime upturned J-scoop visor + continuous purple outer perimeter piping
   const brimHalfSpan = 0.95;
-  const BRIM_REACH = 0.5;
+  const BRIM_REACH = 0.4;
   const BRIM_LIFT = 0.36; // visor rises gently away from the crown
-  const BRIM_CURL = 0.26; // tip curls up like a spoon
+  const BRIM_CURL = 0.36; // tip curls up like a spoon
   const BRIM_DISH = 0.045; // sides rise a little, so the visor is a shallow dish
   const brimU = 44;
   const brimV = 16;
