@@ -24,9 +24,9 @@ export const MOCHI_PARAMS = {
   // eyes / mouth (angles relative to the face centre)
   eyeDx: 0.228,
   puckerDx: -0.1, // pursed lips sit left of centre, under the left eye (sheet's sip pose)
-  eyeDy: 0.004,
-  eyeLen: 0.08,
-  eyeR: 0.045,
+  eyeDy: 0.02,
+  eyeLen: 0.09,
+  eyeR: 0.034,
   mouthDy: -0.032,
   mouthW: 0.06,
   mouthR: 0.015,
@@ -50,7 +50,7 @@ export const MOCHI_PARAMS = {
   crownE: 2.76, // E seen in the side view (front/back of the dome)
   crownEs: -0.27, // added to E at the sides (seen in the front/back views)
   apexZ: -0.1075, // button sits a little behind the base centre
-  baseF: 0.2188, // front of the base rises where the brim attaches
+  baseF: 0.1, // front of the base rises where the brim attaches (blueprint 0.22; lower so the worn cap meets the head)
   baseFP: 2.475,
   baseB: 0.2475, // back of the base dips
   seamR: 0.0351,
@@ -83,6 +83,7 @@ export const MOCHI_PARAMS = {
   armLen: 0.5,
   armW: 0.3308,
   armD: 0.308,
+  armTaper: 0.35, // how narrow the arm gets toward the shoulder
   // cup arm (character's right, -x)
   cupX: -0.9435,
   cupY: -0.25,
@@ -463,14 +464,14 @@ export function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THR
 }
 
 // ---------- arms and cup
-function teardrop(len: number, w: number, d: number, mat: THREE.Material) {
+function teardrop(len: number, w: number, d: number, mat: THREE.Material, taper = 0.55) {
   // lathe profile: narrow at the top (shoulder), full and round at the bottom
   const pts: THREE.Vector2[] = [];
   const n = 32;
   for (let i = 0; i <= n; i++) {
     const t = i / n; // 0 bottom -> 1 top
     const y = -Math.cos(t * Math.PI) * 0.5 + 0.5;
-    const rad = Math.sin(t * Math.PI) * (1 - 0.55 * t) ** 1.1;
+    const rad = Math.sin(t * Math.PI) ** (1 - 0.4 * t) * (1 - taper * t) ** 1.1; // rounder shoulder as the taper eases
     pts.push(new THREE.Vector2(Math.max(1e-4, rad), y - 0.5));
   }
   const geo = new THREE.LatheGeometry(pts, 48);
@@ -764,7 +765,7 @@ export function createMochiRig(): MascotRigHandles {
 
   // free arm
   const leftArmGroup = new THREE.Group();
-  const arm = teardrop(p.armLen * 2, p.armW, p.armD, limeMat);
+  const arm = teardrop(p.armLen * 2, p.armW, p.armD, limeMat, p.armTaper);
   leftArmGroup.add(arm);
   arm.position.y = -p.armLen * 0.5;
   leftArmGroup.position.set(p.armX, p.armY + p.armLen * 0.5, p.armZ);
@@ -989,17 +990,18 @@ export function createMochiRig(): MascotRigHandles {
 
 /** Lighting knobs (tuned against the reference sheet's colours in the debug lab). */
 export const MOCHI_LIGHT = {
-  exposure: 1.05,
+  exposure: 0.866,
   env: 0.28,
-  hemi: 0.6,
+  hemi: 0.7,
   hemiSky: 0xfffcf2,
   hemiGround: 0xc9b4ec,
-  key: 2.0,
+  key: 1.654,
   keyX: -2.5,
   keyY: 4.0,
   keyZ: 3.0,
-  fill: 0.013,
-  rim: 0.014,
+  fill: 0.049,
+  rim: 0,
+  bounce: 1.06, // lavender floor bounce lighting the underside, as on the sheet
 };
 
 /** Soft, low-contrast studio light like the reference: big key from upper left, lavender bounce. */
@@ -1034,6 +1036,9 @@ export function setupMochiLighting(
   const rimLight = new THREE.DirectionalLight(0xe4d0ff);
   rimLight.position.set(0.5, 3.0, -3.8);
   scene.add(rimLight);
+  const bounce = new THREE.DirectionalLight(0xdcc8f8);
+  bounce.position.set(-0.5, -3.0, 2.0);
+  scene.add(bounce);
   const apply = () => {
     const L = MOCHI_LIGHT;
     renderer.toneMappingExposure = L.exposure;
@@ -1045,6 +1050,7 @@ export function setupMochiLighting(
     key.position.set(L.keyX, L.keyY, L.keyZ);
     fill.intensity = L.fill;
     rimLight.intensity = L.rim;
+    bounce.intensity = L.bounce;
   };
   apply();
   scene.userData.applyMochiLight = apply;
