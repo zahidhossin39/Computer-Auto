@@ -79,20 +79,20 @@ export const MOCHI_PARAMS = {
   archPhase: 0.39, // turns the back opening round the crown away from straight behind the brim
   // free arm (character's left, +x)
   armX: 0.81,
-  armY: -0.1993,
-  armZ: 0.22,
-  armRx: -0.0783,
-  armRz: 0.0284,
-  armLen: 0.5,
-  armW: 0.3308,
-  armD: 0.308,
+  armY: -0.194,
+  armZ: 0.298,
+  armRx: 0.079,
+  armRz: 0.076,
+  armLen: 0.46,
+  armW: 0.327,
+  armD: 0.279,
   armTaper: 0.35, // how narrow the arm gets toward the shoulder
   // cup arm (character's right, -x)
-  cupX: -0.9435,
-  cupY: -0.25,
-  cupZ: 0.2771,
-  cupRy: -0.3649,
-  cupRz: 0.1806,
+  cupX: -0.9265,
+  cupY: -0.2654,
+  cupZ: 0.1825,
+  cupRy: -0.4105,
+  cupRz: 0.2982,
   cupH: 0.72,
   cupR: 0.33,
   pawR: 0.2,
@@ -100,7 +100,7 @@ export const MOCHI_PARAMS = {
   sipRy: -0.3,
   sipRz: -0.12,
   strawLean: 0.75, // how far the straw tips over in the cup toward the lips while sipping
-  strawBend: 1.0,
+  strawBend: 1.136,
 };
 export type MochiParams = typeof MOCHI_PARAMS;
 /** Build switches (the lab turns the slow occlusion bake off while searching). */
