@@ -3,13 +3,13 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { MascotState } from "../types";
 import {
-  createMascotRig,
   DEFAULT_MASCOT_CUSTOMIZATION,
-  setupMascotStudioLighting,
   type MascotCustomization,
   type MascotPoseVariant,
   type MascotRigHandles,
 } from "./mascotRig";
+// Mochi v2: rebuilt from scratch against the reference sheet. The old rig in mascotRig.ts is kept but unused.
+import { createMochiRig as createMascotRig, setupMochiLighting as setupMascotStudioLighting } from "./mochi/mochiRig";
 
 interface RobotMascot3DProps {
   state: MascotState;

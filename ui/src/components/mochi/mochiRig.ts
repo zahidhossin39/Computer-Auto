@@ -27,11 +27,11 @@ export const MOCHI_PARAMS = {
   eyeLen: 0.08,
   eyeR: 0.045,
   mouthDy: -0.032,
-  mouthW: 0.065,
+  mouthW: 0.06,
   mouthR: 0.015,
   // belly x (angles)
   bellyPhi: -0.03,
-  bellyEl: -0.475,
+  bellyEl: -0.43,
   bellySize: 0.135,
   // cap
   capX: 0.3054,
@@ -42,7 +42,7 @@ export const MOCHI_PARAMS = {
   capRz: -0.337,
   capSink: 0.015,
   capScale: 0.4875,
-  capH: 1.1841,
+  capH: 1.02,
   capDepth: 1.08,
   brimSpan: 0.8562,
   brimReach: 1.1701,
@@ -557,7 +557,7 @@ function bakeOcclusion(geo: THREE.BufferGeometry, occluders: THREE.Object3D[], r
       if (along <= 0.05) continue;
       s += along / (1 + 120 * d2);
     }
-    occ[i] = 1 - 0.55 * (1 - Math.exp(-0.06 * s));
+    occ[i] = 1 - 0.7 * (1 - Math.exp(-0.08 * s));
   }
   geo.userData.occ = occ;
 }
@@ -622,7 +622,7 @@ export function createMochiRig(): MascotRigHandles {
   // belly x
   const belly = new THREE.Group();
   for (const s of [-1, 1]) {
-    const c = capsule(p.bellySize, 0.024, plumFeatureMat);
+    const c = capsule(p.bellySize, 0.028, plumFeatureMat);
     c.rotation.z = (s * Math.PI) / 4;
     c.scale.z = 0.5;
     belly.add(c);
@@ -722,15 +722,22 @@ export function createMochiRig(): MascotRigHandles {
   const cupRest = { pos: rightArmHoldGroup.position.clone(), rot: rightArmHoldGroup.rotation.clone() };
   // sipping: tilt the cup toward the face and slide it so the straw tip lands on the mouth
   const sipRot = new THREE.Euler(p.sipRx, p.sipRy, p.sipRz);
-  const mouth = bodyPointAt(p, p.facePhi, p.faceEl + p.mouthDy, 0.03).pos;
+  // the pursed mouth sits a little below the resting smile
+  const mouth = bodyPointAt(p, p.facePhi, p.faceEl + p.mouthDy - 0.025, 0.03).pos;
   const tipLocal = (cupGroup.userData.strawTip as THREE.Vector3).clone();
-  const sipPos = mouth.sub(tipLocal.applyEuler(sipRot));
+  const sipPos = mouth.sub(tipLocal.clone().applyEuler(sipRot));
+  // listening: cup lifted beside the face, straw tip resting near the cheek (the sheet's second pose)
+  const nearRot = new THREE.Euler(cupRest.rot.x, cupRest.rot.y, cupRest.rot.z - 0.1);
+  const nearPos = cupRest.pos.clone().add(new THREE.Vector3(0.05, 0.12, 0.05));
 
   let blink = 0;
   let nextBlink = 2.5;
   let sipBlend = 0;
+  let nearBlend = 0;
+  const lerpEuler = (a: THREE.Euler, b: THREE.Euler, k: number) =>
+    new THREE.Euler(THREE.MathUtils.lerp(a.x, b.x, k), THREE.MathUtils.lerp(a.y, b.y, k), THREE.MathUtils.lerp(a.z, b.z, k));
 
-  function applyPose(variant: MascotPoseVariant, t: number, sip: number) {
+  function applyPose(variant: MascotPoseVariant, t: number, sip: number, near = 0) {
     // expressions
     if (variant === "happy_sip") showExpr("closedDownEyes", "puckerMouth");
     else if (variant === "listening") showExpr("pillEyes", "sipMouth");
@@ -738,12 +745,10 @@ export function createMochiRig(): MascotRigHandles {
     else if (variant === "guardrail" || variant === "error") showExpr("squintChevronEyes", "worryMouth");
     else showExpr("pillEyes", "smileMouth");
     // cup to the mouth while sipping
-    rightArmHoldGroup.position.lerpVectors(cupRest.pos, sipPos, sip);
-    rightArmHoldGroup.rotation.set(
-      THREE.MathUtils.lerp(cupRest.rot.x, sipRot.x, sip),
-      THREE.MathUtils.lerp(cupRest.rot.y, sipRot.y, sip),
-      THREE.MathUtils.lerp(cupRest.rot.z, sipRot.z, sip)
-    );
+    const basePos = cupRest.pos.clone().lerp(nearPos, near);
+    const baseRot = lerpEuler(cupRest.rot, nearRot, near);
+    rightArmHoldGroup.position.lerpVectors(basePos, sipPos, sip);
+    rightArmHoldGroup.rotation.copy(lerpEuler(baseRot, sipRot, sip));
     // free arm: gentle sway, waves on error
     leftArmGroup.rotation.z = p.armRz + Math.sin(t * 1.6) * 0.04 + (variant === "error" ? Math.sin(t * 9) * 0.12 : 0);
   }
@@ -754,7 +759,7 @@ export function createMochiRig(): MascotRigHandles {
     const time = options?.time ?? 0;
     bodyPivot.rotation.set(pitch, yaw, 0);
     floatGroup.position.y = 0;
-    applyPose(variant, time, variant === "happy_sip" || variant === "processing" ? 1 : 0);
+    applyPose(variant, time, variant === "happy_sip" || variant === "processing" ? 1 : 0, variant === "listening" ? 1 : 0);
     floorShadowMesh.visible = options?.showShadow ?? true;
     bounceLinesGroup.visible = false;
   };
@@ -781,7 +786,8 @@ export function createMochiRig(): MascotRigHandles {
     blink = Math.max(0, blink - dt);
     const sipTarget = variant === "happy_sip" || variant === "processing" ? 1 : 0;
     sipBlend += (sipTarget - sipBlend) * Math.min(1, dt * 5);
-    applyPose(variant, time, sipBlend);
+    nearBlend += ((variant === "listening" ? 1 : 0) - nearBlend) * Math.min(1, dt * 5);
+    applyPose(variant, time, sipBlend, nearBlend);
     if (blink > 0 && expressions.pillEyes.visible) {
       expressions.pillEyes.visible = false;
       expressions.closedDownEyes.visible = true;
@@ -796,8 +802,8 @@ export function createMochiRig(): MascotRigHandles {
     limeMat.color.copy(bodyCol);
     limeBrightMat.color.set(custom.cupColor);
     // the sheet's purple reads warmer (dusty mauve) under this light than the raw preset colour
-    purpleTrimMat.color.set(custom.trimColor).offsetHSL(0.06, 0, 0.03);
-    plumFeatureMat.color.set(custom.trimColor).offsetHSL(0.06, 0, -0.04);
+    purpleTrimMat.color.set(custom.trimColor).offsetHSL(0.07, -0.06, 0.04);
+    plumFeatureMat.color.set(custom.trimColor).offsetHSL(0.07, -0.1, -0.03);
     freckleMat.color.copy(bodyCol).offsetHSL(0, 0, -0.08);
     capGroup.visible = custom.showCap;
     rightArmHoldGroup.visible = custom.showCup;
