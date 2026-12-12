@@ -52,7 +52,7 @@ export const MOCHI_PARAMS = {
   apexZ: -0.1075, // button sits a little behind the base centre
   baseF: 0.1, // front of the base rises where the brim attaches (blueprint 0.22; lower so the worn cap meets the head)
   baseFP: 2.475,
-  baseB: 0.2475, // back of the base dips
+  baseB: 0.1, // back of the base dips
   seamR: 0.0351,
   seamBow: 0, // the two seams beside the brim swing toward the front on their way up (radians at mid height)
   seamPhase: 0.3, // turns the six seams round the crown relative to the brim
@@ -74,6 +74,7 @@ export const MOCHI_PARAMS = {
   archW: 0.3825, // back opening half-width
   archH: 0.4625,
   archR: 0.06,
+  archPhase: 0.6, // turns the back opening round the crown away from straight behind the brim
   // free arm (character's left, +x)
   armX: 0.81,
   armY: -0.1993,
@@ -95,7 +96,7 @@ export const MOCHI_PARAMS = {
   pawR: 0.2,
   sipRx: 0,
   sipRy: 0,
-  sipRz: 0,
+  sipRz: -0.12,
   strawLean: 0.5, // how far the straw tips over in the cup toward the lips while sipping
   strawBend: 1.0,
 };
@@ -302,9 +303,12 @@ function capCrownPt(p: MochiParams, a: number, t: number, off = 0) {
   return new THREE.Vector3(Math.sin(a) * R, yb + (p.capH - yb) * s + off * s, Math.cos(a) * R * p.capDepth + p.apexZ * (1 - rr));
 }
 /** Is a crown point inside the back opening? */
-function inCapArch(p: MochiParams, v: THREE.Vector3) {
+function inCapArch(p: MochiParams, v0: THREE.Vector3) {
+  // turn the point so the opening (centred at pi + archPhase) is tested as if it sat straight at the back
+  const c = Math.cos(p.archPhase), s = Math.sin(p.archPhase);
+  const v = new THREE.Vector3(v0.x * c - v0.z * s, v0.y, v0.x * s + v0.z * c);
   if (v.z > 0) return false;
-  const dy = (v.y - capBaseY(p, Math.PI)) / p.archH;
+  const dy = (v.y - capBaseY(p, Math.PI + p.archPhase)) / p.archH;
   const dx = v.x / p.archW;
   return dx * dx + dy * dy < 1;
 }
@@ -384,7 +388,7 @@ export function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THR
     g.add(tube(rb, p.seamR * 1.2, mats.trim, false, 96));
   }
   // back opening border
-  const ybB = capBaseY(p, Math.PI);
+  const ybB = capBaseY(p, Math.PI + p.archPhase);
   const arch: THREE.Vector3[] = [];
   for (let i = 0; i <= 24; i++) {
     const s = (i / 24) * Math.PI;
@@ -392,7 +396,7 @@ export function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THR
     const hy = p.archH * Math.sin(s);
     const t = Math.asin(Math.min(1, Math.max(0, hy / (p.capH - ybB))));
     const rr = capProfile(p, Math.PI, Math.sin(t));
-    const a = Math.PI - Math.asin(Math.max(-1, Math.min(1, xw / rr)));
+    const a = Math.PI + p.archPhase - Math.asin(Math.max(-1, Math.min(1, xw / rr)));
     arch.push(crownPt(a, t, 0.004));
   }
   g.add(tube(arch, p.archR, mats.trim, false, 48));
@@ -777,8 +781,8 @@ export function createMochiRig(): MascotRigHandles {
   const cupGroup = buildCup(p, { cup: limeBrightMat, trim: purpleTrimMat });
   const paw = new THREE.Mesh(new THREE.SphereGeometry(p.pawR, 32, 24), limeMat);
   // plush oval mitt wrapped round the cup's outer side at mid-height (as in the sheet)
-  paw.scale.set(0.8, 1.0, 0.85);
-  paw.position.set(-p.cupR * 0.42, -p.cupH * 0.04, p.cupR * 1.0);
+  paw.scale.set(0.74, 1.1, 0.78); // soft mitten nub, not a ball
+  paw.position.set(-p.cupR * 0.34, 0, p.cupR * 0.98);
   paw.castShadow = true;
   rightArmHoldGroup.add(cupGroup, paw);
   const pawRest = paw.position.clone();
@@ -800,7 +804,7 @@ export function createMochiRig(): MascotRigHandles {
     bakeOcclusion(bodyGeo, [capGroup, leftArmGroup, rightArmHoldGroup], root);
     // the free arm and paw darken where they press on the body; the brim and crown where they meet each other and the head
     bakePartOcclusion(arm, [bodyMesh], root, 0.92, 0.3);
-    bakePartOcclusion(paw, [bodyMesh, cupGroup], root, 0.85, 0.25);
+    bakePartOcclusion(paw, [bodyMesh, cupGroup], root, 0.35, 0.05); // the paw sits in the cup wall, so keep this light or it saturates
     const crown = capGroup.getObjectByName("capCrown") as THREE.Mesh;
     const brimM = capGroup.getObjectByName("capBrim") as THREE.Mesh;
     bakePartOcclusion(brimM, [crown, bodyMesh], root, 0.5);
