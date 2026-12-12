@@ -35,14 +35,14 @@ export const MOCHI_PARAMS = {
   bellyEl: -0.5,
   bellySize: 0.135,
   // cap placement on the head (fitted to the mascot sheet)
-  capX: 0.2,
+  capX: 0.176,
   capY: 1.1291,
-  capZ: 0.028,
-  capRx: 0,
+  capZ: -0.0085,
+  capRx: -0.028,
   capRy: -0.85,
-  capRz: -0.04,
+  capRz: -0.066,
   capSink: 0.0,
-  capScale: 0.47,
+  capScale: 0.465,
   // cap shape in its own frame (fitted to the cap blueprint): half crown width 1, brim toward +z
   capH: 1.06, // apex height above the side of the base
   capDepth: 1.03, // base half-depth front-to-back
@@ -61,9 +61,9 @@ export const MOCHI_PARAMS = {
   pipeR: 0.07, // headband
   btnR: 0.15,
   btnH: 0.085,
-  brimSpan: 1.26, // brim root half-angle round the base
+  brimSpan: 1.237, // brim root half-angle round the base
   brimFlare: 0.02,
-  brimReach: 0.86, // how far the tip sits past the crown front
+  brimReach: 0.94, // how far the tip sits past the crown front
   brimSq: 3.0, // outline squareness seen from above
   brimPitch: -0.45, // slope of the brim away from its root
   brimCurl: 0.15, // extra rise toward the tip
@@ -74,7 +74,7 @@ export const MOCHI_PARAMS = {
   archW: 0.3825, // back opening half-width
   archH: 0.4625,
   archR: 0.06,
-  archPhase: 0.6, // turns the back opening round the crown away from straight behind the brim
+  archPhase: 0.54, // turns the back opening round the crown away from straight behind the brim
   // free arm (character's left, +x)
   armX: 0.81,
   armY: -0.1993,
