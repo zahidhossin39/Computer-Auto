@@ -13,61 +13,65 @@ import { BODY, BODY_OFFSET } from "./mochiData";
 /** Every tunable shape number. Angles in radians, lengths in body units (body is ~2 tall). */
 export const MOCHI_PARAMS = {
   // face window, in body angles: phi = azimuth from +Z toward +X, el = elevation
-  facePhi: 0.02,
-  faceEl: 0.586,
-  faceHalfW: 0.511,
-  faceHalfH: 0.22,
-  faceExp: 4.0,
+  facePhi: 0.01,
+  faceEl: 0.457,
+  faceHalfW: 0.491,
+  faceHalfH: 0.241,
+  faceExp: 3.2,
   faceRecess: 0.06,
   faceLip: 0.018,
-  faceRim: 0.07,
+  faceRim: 0.14,
   // eyes / mouth (angles relative to the face centre)
-  eyeDx: 0.226,
-  eyeDy: 0.0,
-  eyeLen: 0.11,
+  eyeDx: 0.228,
+  eyeDy: 0.004,
+  eyeLen: 0.1,
   eyeR: 0.04,
-  mouthDy: -0.038,
-  mouthW: 0.074,
+  mouthDy: -0.032,
+  mouthW: 0.077,
   mouthR: 0.015,
   // belly x (angles)
-  bellyPhi: 0.023,
-  bellyEl: -0.3,
-  bellySize: 0.12,
+  bellyPhi: -0.03,
+  bellyEl: -0.475,
+  bellySize: 0.15,
   // cap
-  capX: 0.2109,
+  capX: 0.3054,
   capY: 1.1291,
-  capZ: 0.0307,
-  capRx: 0.16,
-  capRy: -2.1082,
-  capRz: 0.0694,
-  capScale: 0.573,
-  capH: 1.0936,
+  capZ: 0.0617,
+  capRx: 0.1,
+  capRy: -0.5325,
+  capRz: -0.337,
+  capSink: 0.015,
+  capScale: 0.481,
+  capH: 1.0458,
   capDepth: 1.08,
-  brimSpan: 1.0935,
-  brimReach: 0.704,
-  brimPitch: 1.2,
-  brimCurl: 0.1374,
-  brimTip: 0.1028,
-  pipeR: 0.045,
+  brimSpan: 0.8735,
+  brimReach: 1.2277,
+  brimPitch: 0.55,
+  brimCurl: 0.076,
+  brimTip: 0.6298,
+  pipeR: 0.075,
   // free arm (character's left, +x)
-  armX: 0.971,
-  armY: -0.088,
-  armZ: -0.059,
-  armRx: 0.16,
-  armRz: 0.1,
-  armLen: 0.584,
-  armW: 0.305,
-  armD: 0.182,
+  armX: 0.8788,
+  armY: -0.1833,
+  armZ: 0.048,
+  armRx: -0.0183,
+  armRz: 0.0284,
+  armLen: 0.5318,
+  armW: 0.2527,
+  armD: 0.3,
   // cup arm (character's right, -x)
-  cupX: -0.9247,
-  cupY: -0.1344,
-  cupZ: 0.3717,
-  cupRy: -0.0783,
-  cupRz: -0.023,
-  cupH: 0.752,
-  cupR: 0.3496,
-  pawR: 0.2596,
-  strawBend: 1.0306,
+  cupX: -0.8549,
+  cupY: -0.1744,
+  cupZ: 0.2541,
+  cupRy: -0.1729,
+  cupRz: -0.1613,
+  cupH: 0.7912,
+  cupR: 0.3042,
+  pawR: 0.2436,
+  sipRx: 0.3836,
+  sipRy: 0.2561,
+  sipRz: -0.3406,
+  strawBend: 0.9666,
 };
 export type MochiParams = typeof MOCHI_PARAMS;
 /** Build switches (the lab turns the slow occlusion bake off while searching). */
@@ -161,8 +165,8 @@ export function bodyPointAt(p: MochiParams, phi: number, el: number, lift = 0) {
 
 function buildBodyGeometry(p: MochiParams): THREE.BufferGeometry {
   // rings of the slice surface, cosine-spaced in t, with one shared vertex at each pole
-  const NT = 150;
-  const NA = 200;
+  const NT = 220;
+  const NA = 280;
   const e = 2 / BODY.n;
   const verts: number[] = [];
   const face: number[] = [];
@@ -218,11 +222,11 @@ function paintBody(geo: THREE.BufferGeometry, body: THREE.Color) {
   const rim: Float32Array = geo.userData.rim;
   const occ: Float32Array | undefined = geo.userData.occ;
   const col = geo.attributes.color as THREE.BufferAttribute;
-  const plate = body.clone().lerp(new THREE.Color(0xf2f0d0), 0.42);
+  const plate = body.clone().lerp(new THREE.Color(0xf4f2a8), 0.45);
   const c = new THREE.Color();
   for (let i = 0; i < col.count; i++) {
     c.copy(body).lerp(plate, face[i]);
-    const shade = (1 - 0.22 * rim[i]) * (occ ? occ[i] : 1);
+    const shade = (1 - 0.1 * rim[i]) * (occ ? occ[i] : 1);
     col.setXYZ(i, c.r * shade, c.g * shade, c.b * shade);
   }
   col.needsUpdate = true;
@@ -263,7 +267,7 @@ function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THREE.Mate
   // crown: superellipse dome over an oval base (radius 1 across, DZ front-to-back)
   const crownPt = (a: number, t: number, off = 0) => {
     const ct = Math.cos(t);
-    const rr = Math.pow(ct, 0.8) + off;
+    const rr = Math.pow(Math.max(0, ct), 0.8) + off;
     return new THREE.Vector3(Math.sin(a) * rr, Math.sin(t) * (H + off), Math.cos(a) * rr * DZ);
   };
   const segA = 96;
@@ -302,12 +306,12 @@ function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THREE.Mate
     const a = (k / 6) * Math.PI * 2;
     const pts: THREE.Vector3[] = [];
     for (let j = 0; j <= 16; j++) pts.push(crownPt(a, (j / 16) * (Math.PI / 2) * 0.97, 0.004));
-    g.add(tube(pts, r * 0.62, mats.trim, false, 32));
+    g.add(tube(pts, r * 0.72, mats.trim, false, 32));
   }
   // button
-  const btn = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14), mats.body);
-  btn.scale.set(1, 0.6, 1);
-  btn.position.set(0, H + 0.02, 0);
+  const btn = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), mats.body);
+  btn.scale.set(1, 0.65, 1);
+  btn.position.set(0, H + 0.03, 0);
   g.add(btn);
   // headband
   const band: THREE.Vector3[] = [];
@@ -336,7 +340,7 @@ function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THREE.Mate
     // u in [-1,1] across, v in [0,1] root->tip
     const a = u * span;
     const root = crownPt(a, 0.0);
-    const out = Math.pow(Math.max(0, 1 - Math.abs(u) ** 2), p.brimTip) * p.brimReach;
+    const out = Math.pow(Math.max(0, 1 - Math.abs(u) ** 2), Math.max(0.05, p.brimTip)) * p.brimReach;
     // leaf grows forward (+z) from the root
     const fwd = new THREE.Vector3(Math.sin(a) * 0.35, 0, 1).normalize();
     const pt = root.clone().addScaledVector(fwd, out * v);
@@ -420,34 +424,39 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   bottom.rotation.x = Math.PI / 2;
   bottom.position.y = -H / 2 + 0.03;
   g.add(bottom);
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.04, R * 1.04, 0.1, 40), mats.cup);
-  lid.position.y = H / 2 + 0.03;
+  const lidProfile: THREE.Vector2[] = [];
+  for (let i = 0; i <= 24; i++) {
+    // flat-ish top that rolls over a fat rounded lip
+    const a = (i / 24) * Math.PI;
+    lidProfile.push(new THREE.Vector2(R * 0.98 + Math.sin(a) * 0.075, 0.075 * Math.cos(a)));
+  }
+  lidProfile.unshift(new THREE.Vector2(0, 0.1), new THREE.Vector2(R * 0.6, 0.095));
+  lidProfile.reverse();
+  const lid = new THREE.Mesh(new THREE.LatheGeometry(lidProfile, 48), mats.cup);
+  lid.position.y = H / 2 + 0.02;
+  lid.castShadow = true;
   g.add(lid);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(R * 1.0, 40, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.cup);
-  dome.scale.y = 0.18;
-  dome.position.y = H / 2 + 0.08;
-  g.add(dome);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 1.02, 0.026, 10, 48), mats.trim);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.985, 0.03, 10, 48), mats.trim);
   ring.rotation.x = Math.PI / 2;
-  ring.position.y = H / 2 - 0.08;
+  ring.position.y = H / 2 - 0.075;
   g.add(ring);
   // straw: up from the lid, then bent sideways
   const s0 = new THREE.Vector3(0, H / 2 + 0.1, 0);
-  const s1 = new THREE.Vector3(0, H / 2 + 0.42, 0);
-  const s2 = s1.clone().add(new THREE.Vector3(Math.sin(p.strawBend) * 0.26, Math.cos(p.strawBend) * 0.26, 0));
+  const s1 = new THREE.Vector3(0, H / 2 + 0.36, 0);
+  const s2 = s1.clone().add(new THREE.Vector3(Math.sin(p.strawBend) * 0.24, Math.cos(p.strawBend) * 0.24, 0));
   const straw = new THREE.Group();
   const seg = (a: THREE.Vector3, b: THREE.Vector3) => {
     const len = a.distanceTo(b);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, len, 14), mats.cup);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, len, 16), mats.cup);
     m.position.copy(a).add(b).multiplyScalar(0.5);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, len, 8), mats.trim);
-    line.position.set(-0.038, 0, 0.012);
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, len, 8), mats.trim);
+    line.position.set(-0.046, 0, 0.014);
     m.add(line);
     return m;
   };
   straw.add(seg(s0, s1), seg(s1, s2));
-  const knee = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 10), mats.cup);
+  const knee = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 12), mats.cup);
   knee.position.copy(s1);
   straw.add(knee);
   g.add(straw);
@@ -506,11 +515,14 @@ function buildFace(p: MochiParams, plum: THREE.Material) {
     }
     puckerMouth.add(tube(pts, p.mouthR, plum, false, 24));
   }
+  // small kitty "y" mouth (used while listening, as in the sheet's second pose)
   const sipMouth = new THREE.Group();
   {
-    const o = new THREE.Mesh(new THREE.TorusGeometry(0.022, p.mouthR * 0.8, 8, 20), plum);
-    placeOnBody(p, o, p.facePhi + 0.02, p.faceEl + p.mouthDy, 0.006);
-    sipMouth.add(o);
+    const y0 = p.mouthDy + 0.005;
+    const join = at(0, y0 - 0.012, 0.008).pos;
+    for (const sx of [-1, 1])
+      sipMouth.add(tube([at(sx * 0.042, y0 + 0.022, 0.008).pos, at(sx * 0.02, y0 + 0.002, 0.008).pos, join], p.mouthR, plum, false, 12));
+    sipMouth.add(tube([join, at(0, y0 - 0.048, 0.008).pos], p.mouthR, plum, false, 8));
   }
   g.add(pillEyes, happyArchEyes, closedDownEyes, squintChevronEyes, smileMouth, worryMouth, puckerMouth, sipMouth);
   return { g, pillEyes, happyArchEyes, closedDownEyes, squintChevronEyes, smileMouth, worryMouth, puckerMouth, sipMouth };
@@ -554,6 +566,33 @@ function bakeOcclusion(geo: THREE.BufferGeometry, occluders: THREE.Object3D[], r
   geo.userData.occ = occ;
 }
 
+
+/**
+ * Slide the cap along its own up axis until its headband just touches the head all the way round:
+ * no gap anywhere (the band may sink a little into the clay where the head bulges).
+ */
+function seatCap(p: MochiParams, cap: THREE.Object3D) {
+  cap.updateMatrix();
+  const ring: THREE.Vector3[] = [];
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    ring.push(new THREE.Vector3(Math.sin(a), 0, Math.cos(a) * p.capDepth).applyMatrix4(cap.matrix).sub(BODY_OFFSET_V));
+  }
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cap.quaternion);
+  const worst = (s: number) => {
+    let m = 0;
+    for (const q of ring) m = Math.max(m, bodyField(q.x - up.x * s, q.y - up.y * s, q.z - up.z * s));
+    return m;
+  };
+  let lo = -0.6, hi = 0.8; // s > 0 moves the cap down into the head
+  for (let i = 0; i < 30; i++) {
+    const m = (lo + hi) / 2;
+    if (worst(m) > 1) lo = m;
+    else hi = m;
+  }
+  cap.position.addScaledVector(up, -(hi + p.capSink));
+}
+
 export function createMochiRig(): MascotRigHandles {
   const p = MOCHI_PARAMS;
   const root = new THREE.Group();
@@ -563,7 +602,7 @@ export function createMochiRig(): MascotRigHandles {
   floatGroup.add(bodyPivot);
 
   const clay = (hex: number, rough = 0.62) =>
-    new THREE.MeshPhysicalMaterial({ color: hex, roughness: rough, metalness: 0, sheen: 0.35, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xffffff) });
+    new THREE.MeshPhysicalMaterial({ color: hex, roughness: rough, metalness: 0, sheen: 0.2, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xf4f6d0) });
   const bodyMat = clay(0xffffff);
   bodyMat.vertexColors = true;
   const limeMat = clay(0xb5ca4a);
@@ -586,7 +625,7 @@ export function createMochiRig(): MascotRigHandles {
   // belly x
   const belly = new THREE.Group();
   for (const s of [-1, 1]) {
-    const c = capsule(p.bellySize, 0.02, plumFeatureMat);
+    const c = capsule(p.bellySize, 0.024, plumFeatureMat);
     c.rotation.z = (s * Math.PI) / 4;
     c.scale.z = 0.5;
     belly.add(c);
@@ -608,8 +647,9 @@ export function createMochiRig(): MascotRigHandles {
   const capInner = buildCap(p, { body: limeMat, trim: purpleTrimMat, inner: capInnerMat });
   capGroup.add(capInner);
   capGroup.position.set(p.capX, p.capY, p.capZ);
-  capGroup.rotation.set(p.capRx, p.capRy, p.capRz, "YXZ");
+  capGroup.rotation.set(p.capRx, p.capRy, p.capRz, "ZXY"); // brim direction about Y, then lean about world X and Z
   capGroup.scale.setScalar(p.capScale);
+  seatCap(p, capGroup);
   bodyPivot.add(capGroup);
 
   // free arm
@@ -683,8 +723,11 @@ export function createMochiRig(): MascotRigHandles {
 
   // rest transforms for the cup hand, so poses can blend from them
   const cupRest = { pos: rightArmHoldGroup.position.clone(), rot: rightArmHoldGroup.rotation.clone() };
-  const sipPos = new THREE.Vector3(-0.42, 0.02, 0.88);
-  const sipRot = new THREE.Euler(-0.2, 0.25, 0.32);
+  // sipping: tilt the cup toward the face and slide it so the straw tip lands on the mouth
+  const sipRot = new THREE.Euler(p.sipRx, p.sipRy, p.sipRz);
+  const mouth = bodyPointAt(p, p.facePhi, p.faceEl + p.mouthDy, 0.03).pos;
+  const tipLocal = (cupGroup.userData.strawTip as THREE.Vector3).clone();
+  const sipPos = mouth.sub(tipLocal.applyEuler(sipRot));
 
   let blink = 0;
   let nextBlink = 2.5;
@@ -792,6 +835,21 @@ export function createMochiRig(): MascotRigHandles {
   };
 }
 
+/** Lighting knobs (tuned against the reference sheet's colours in the debug lab). */
+export const MOCHI_LIGHT = {
+  exposure: 0.949,
+  env: 0.25,
+  hemi: 1.469,
+  hemiSky: 0xfffcf2,
+  hemiGround: 0xc9b4ec,
+  key: 0.893,
+  keyX: -2.5,
+  keyY: 2.534,
+  keyZ: 2.034,
+  fill: 0.172,
+  rim: 0.4,
+};
+
 /** Soft, low-contrast studio light like the reference: big key from upper left, lavender bounce. */
 export function setupMochiLighting(
   scene: THREE.Scene,
@@ -799,16 +857,14 @@ export function setupMochiLighting(
   RoomEnvironmentClass: new () => THREE.Scene
 ) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   const envTarget = pmremGenerator.fromScene(new RoomEnvironmentClass(), 0.04);
   scene.environment = envTarget.texture;
-  scene.environmentIntensity = 0.35;
-  scene.add(new THREE.HemisphereLight(0xfffcf2, 0xc9b4ec, 1.1));
-  const key = new THREE.DirectionalLight(0xfffbf0, 1.25);
-  key.position.set(-2.5, 4.5, 4.0);
+  const hemi = new THREE.HemisphereLight();
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xfffbf0);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.camera.near = 1;
@@ -818,11 +874,25 @@ export function setupMochiLighting(
   key.shadow.bias = -0.0005;
   key.shadow.radius = 6;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xf0e6ff, 0.35);
+  const fill = new THREE.DirectionalLight(0xf0e6ff);
   fill.position.set(3.5, 1.2, 3.0);
   scene.add(fill);
-  const rimLight = new THREE.DirectionalLight(0xe4d0ff, 0.5);
+  const rimLight = new THREE.DirectionalLight(0xe4d0ff);
   rimLight.position.set(0.5, 3.0, -3.8);
   scene.add(rimLight);
+  const apply = () => {
+    const L = MOCHI_LIGHT;
+    renderer.toneMappingExposure = L.exposure;
+    scene.environmentIntensity = L.env;
+    hemi.color.set(L.hemiSky);
+    hemi.groundColor.set(L.hemiGround);
+    hemi.intensity = L.hemi;
+    key.intensity = L.key;
+    key.position.set(L.keyX, L.keyY, L.keyZ);
+    fill.intensity = L.fill;
+    rimLight.intensity = L.rim;
+  };
+  apply();
+  scene.userData.applyMochiLight = apply;
   return { pmremGenerator, envTarget, rimLight };
 }

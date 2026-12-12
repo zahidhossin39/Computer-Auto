@@ -2,8 +2,8 @@
 // Body = stacked superellipse slices fitted to the reference sheet outlines:
 //   t in [-1, 1] bottom->top, y = y0 + H t, half-width a = A sqrt(1-t^2)(1 + k1 t + k2 t^2 + k3 t^3),
 //   half-depth b = a (r0 + r1 t), slice centre z = c1 t + c2 t^2, slice exponent n.
-export const BODY = {"A": 0.990634, "H": 1.1152, "y0": 0.021321, "k1": -0.121742, "k2": 0.188303, "k3": 0.238515, "r0": 1.170173, "r1": 0.150719, "c1": 0.031095, "c2": 0.051487, "n": 1.855049};
+export const BODY = {"A": 0.876828, "H": 1.024616, "y0": 0.035143, "k1": -0.051106, "k2": 0.110533, "k3": -0.009259, "r0": 1.173193, "r1": 0.082786, "c1": 0.036857, "c2": 0.057337, "n": 2.112548};
 /** Shift so the body's lowest point sits at y = -1. */
-export const BODY_OFFSET: readonly [number, number, number] = [0, 0.093879, 0];
+export const BODY_OFFSET: readonly [number, number, number] = [0, -0.010527, 0];
 /** Fitted reference-sheet cameras (half-res fit space). Used only by the debug lab. */
-export const REF_VIEWS = [{"name": "A", "box": [80, 110], "yaw": -0.19768, "tilt": 0.16503, "roll": -0.0508, "s": 44.8124, "tx": 79.2266, "ty": 90.0925}, {"name": "B", "box": [525, 110], "yaw": -0.22111, "tilt": 0.10923, "roll": 0.02021, "s": 44.1144, "tx": 77.6424, "ty": 91.1062}, {"name": "C", "box": [310, 440], "yaw": -0.16751, "tilt": 0.02386, "roll": 0.09388, "s": 45.6609, "tx": 79.1405, "ty": 90.8389}, {"name": "D", "box": [100, 755], "yaw": -2.14506, "tilt": 0.10901, "roll": -0.14485, "s": 42.5549, "tx": 71.0732, "ty": 98.3265}];
+export const REF_VIEWS = [{"name": "A", "box": [80, 110], "yaw": -0.16056, "tilt": 0.02465, "roll": -0.00758, "s": 50.2165, "tx": 79.8663, "ty": 89.2568}, {"name": "B", "box": [525, 110], "yaw": -0.1644, "tilt": 0.18297, "roll": 0.17039, "s": 49.7259, "tx": 77.678, "ty": 89.3651}, {"name": "C", "box": [310, 440], "yaw": -0.20807, "tilt": 0.10738, "roll": 0.0036, "s": 51.3268, "tx": 78.7638, "ty": 89.5655}, {"name": "D", "box": [100, 755], "yaw": -2.15496, "tilt": -0.02533, "roll": 0.03298, "s": 46.9411, "tx": 71.7438, "ty": 97.9578}];
