@@ -510,24 +510,34 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   ring.position.y = H / 2 - 0.075; // right under the lid's rolled rim
   g.add(ring);
   // straw: up from the lid, then bent sideways
-  const s0 = new THREE.Vector3(0, H / 2 + 0.1, 0);
+  const s0 = new THREE.Vector3(0, H / 2 + 0.05, 0); // starts inside the lid so the open end is hidden
   const s1 = new THREE.Vector3(0, H / 2 + 0.36, 0);
   const s2 = s1.clone().add(new THREE.Vector3(Math.sin(p.strawBend) * 0.24, Math.cos(p.strawBend) * 0.24, 0));
   const straw = new THREE.Group();
-  const seg = (a: THREE.Vector3, b: THREE.Vector3) => {
-    const len = a.distanceTo(b);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, len, 16), mats.cup);
-    m.position.copy(a).add(b).multiplyScalar(0.5);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, len, 8), mats.trim);
-    line.position.set(-0.046, 0, 0.014);
-    m.add(line);
-    return m;
-  };
-  straw.add(seg(s0, s1), seg(s1, s2));
-  const knee = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 12), mats.cup);
-  knee.position.copy(s1);
-  straw.add(knee);
+  // one smooth tube: straight stem, a rounded clay bend, straight tip (no kink at the knee)
+  const bendR = 0.08;
+  const d2 = s2.clone().sub(s1).normalize();
+  const s1a = s1.clone().add(new THREE.Vector3(0, -bendR, 0));
+  const s1b = s1.clone().addScaledVector(d2, bendR);
+  const path = new THREE.CurvePath<THREE.Vector3>();
+  path.add(new THREE.LineCurve3(s0, s1a));
+  path.add(new THREE.QuadraticBezierCurve3(s1a, s1, s1b));
+  path.add(new THREE.LineCurve3(s1b, s2));
+  const strawTube = new THREE.Mesh(new THREE.TubeGeometry(path as unknown as THREE.Curve<THREE.Vector3>, 48, 0.056, 16, false), mats.cup);
+  strawTube.castShadow = true;
+  // the plum stripe runs down one side of the straw, following the bend
+  const stripePts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 40; i++) {
+    const u = i / 40;
+    const q = path.getPointAt(u);
+    const tg = path.getTangentAt(u);
+    stripePts.push(q.add(new THREE.Vector3(-tg.y, tg.x, 0).multiplyScalar(0.046)).add(new THREE.Vector3(0, 0, 0.014)));
+  }
+  const stripe = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(stripePts), 48, 0.02, 8, false), mats.trim);
+  const tipCap = new THREE.Mesh(new THREE.CircleGeometry(0.056, 16), mats.cup);
+  tipCap.position.copy(s2);
+  tipCap.lookAt(s2.clone().add(d2));
+  straw.add(strawTube, stripe, tipCap);
   g.add(straw);
   g.userData.strawTip = s2;
   g.userData.strawBase = new THREE.Vector3(0, H / 2 + 0.06, 0); // where the straw leaves the lid
