@@ -117,7 +117,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 
 /** Face window: centre height, half width, half height, and how much the features are scaled. */
 function faceParams() {
-  return { cy: 0.62, hx: 0.46, hy: 0.285, s: 1.3, rec: 0.05, puff: 0.045 };
+  return { cy: 0.62, hx: 0.385, hy: 0.3, s: 1.3, rec: 0.12, puff: 0.02 };
 }
 
 /** 1 at the face centre, falling to 0 past the edge: the soft pillow inside the face window. */
@@ -179,6 +179,11 @@ function bodyWidthMul(ny: number): number {
   return 1 + 0.13 * ny + 0.05 * Math.exp(-Math.pow((ny - 0.4) / 0.35, 2));
 }
 
+/** Front-to-back: a little fuller over the upper back, so the side view keeps round shoulders. */
+function bodyDepthMul(ny: number): number {
+  return 1 + 0.06 * Math.max(0, ny);
+}
+
 function buildSculptedBodyGeometry(): THREE.BufferGeometry {
   const rawBox = new THREE.BoxGeometry(1, 1, 1, 68, 68, 68);
   rawBox.deleteAttribute("uv");
@@ -224,7 +229,7 @@ function buildSculptedBodyGeometry(): THREE.BufferGeometry {
       0.015 * Math.cos(yNorm * Math.PI * 0.5);
 
     const ry = 0.935;
-    const rz = rx * 0.955;
+    const rz = rx * 0.955 * bodyDepthMul(ny);
 
     let x = nx * rx * bodyWidthMul(ny);
     let y = eggY(ny * ry - 0.024 * (1 - ny * ny));
@@ -255,7 +260,7 @@ function buildSculptedBodyGeometry(): THREE.BufferGeometry {
       const lipT = Math.max(0, 1 - Math.pow((dist - 0.02) / 0.045, 2));
       const lipBump = 0.006 * lipT * lipT * smoothstep(0.15, 0.45, nz);
 
-      const s = smoothstep(-0.05, 0.02, dist); // soft, pillowy rim
+      const s = smoothstep(-0.07, 0.025, dist); // soft, pillowy rim
       const innerZ = z - face.rec + face.puff * facePuff(x, dy, face);
 
       z = THREE.MathUtils.lerp(innerZ, z + lipBump, s);
@@ -549,7 +554,7 @@ function buildSculptedLeftArmGeometry(): THREE.BufferGeometry {
 
     // Long, chunky flipper hanging from shoulder height to the belly, as in the reference sheet.
     const fullerPaw = 1.0 + 0.14 * Math.sin((ny - 0.15) * Math.PI * 0.5);
-    const rx = 0.235 * fullerPaw;
+    const rx = 0.24 * fullerPaw;
     const ry = 0.49;
     const rz = 0.27 * fullerPaw;
 
@@ -561,10 +566,10 @@ function buildSculptedLeftArmGeometry(): THREE.BufferGeometry {
     let y = (ny - 0.65) * ry;
     const z = nz * rz + curveZ;
     // Swing the tip out a little (rotate about the shoulder), then tuck it against the body.
-    const swing = 0.13;
+    const swing = 0.1;
     [x, y] = [x * Math.cos(swing) - y * Math.sin(swing), x * Math.sin(swing) + y * Math.cos(swing)];
     x -= 0.1;
-    y += 0.25;
+    y += 0.21;
 
     pos.setXYZ(i, x, y, z);
   }
@@ -646,7 +651,7 @@ function applyCapOcclusion(geo: THREE.BufferGeometry, capGroup: THREE.Group): vo
  * away from the face hood, which the cap never reaches). */
 function bodySurfacePoint(n: THREE.Vector3): THREE.Vector3 {
   const rx = 0.905 - 0.02 * n.y + 0.015 * Math.cos(n.y * Math.PI * 0.5);
-  const rz = rx * 0.955;
+  const rz = rx * 0.955 * bodyDepthMul(n.y);
   let z = n.z * rz;
   const x = n.x * rx * bodyWidthMul(n.y);
   if (n.z < 0) z -= 0.038 * -n.z * Math.max(0, 1 - Math.pow((n.y + 0.12) / 0.82, 2));
@@ -713,9 +718,9 @@ function buildBaseballCap(
   const capGroup = new THREE.Group();
 
   const R = CAP_R;
-  const H = 0.82;
+  const H = 0.74;
   // Low, wide D-shaped snapback opening just above the band.
-  const cutHalfAngle = 0.37;
+  const cutHalfAngle = 0.29;
   const cutBaseV = 0.05;
   const cutTopV = 0.2;
 
@@ -728,7 +733,7 @@ function buildBaseballCap(
     const elev = clampedV * (Math.PI * 0.5);
     const cosE = Math.cos(elev);
     const sinE = Math.sin(elev);
-    const profileR = (R + radialOffset) * Math.pow(cosE, 0.95);
+    const profileR = (R + radialOffset) * Math.pow(cosE, 0.75); // full, round dome
     const baseDip = -0.022 * (1 - clampedV) * Math.pow(Math.cos(theta), 2);
     const profileY = (H + radialOffset) * Math.pow(sinE, 1.0) + baseDip;
     const p = new THREE.Vector3(
@@ -845,7 +850,7 @@ function buildBaseballCap(
   const headbandGeo = new THREE.TubeGeometry(
     headbandCurve,
     96,
-    0.055,
+    0.046,
     16,
     true
   );
@@ -887,7 +892,7 @@ function buildBaseballCap(
       seamPts.push(domePoint(theta, v, 0.008));
     }
     const seamCurve = new THREE.CatmullRomCurve3(seamPts);
-    const seamGeo = new THREE.TubeGeometry(seamCurve, 24, 0.038, 12, false);
+    const seamGeo = new THREE.TubeGeometry(seamCurve, 24, 0.03, 12, false);
     const seamMesh = new THREE.Mesh(seamGeo, materials.purpleTrimMat);
     capGroup.add(seamMesh);
   }
@@ -901,10 +906,10 @@ function buildBaseballCap(
 
   // 7. Bright chartreuse-lime upturned J-scoop visor + continuous purple outer perimeter piping
   const brimHalfSpan = 0.72;
-  const BRIM_REACH = 0.6;
-  const BRIM_LIFT = -0.13; // visor rises gently away from the crown
-  const BRIM_CURL = 0.42; // tip curls up like a spoon
-  const BRIM_DISH = 0.075; // sides rise a little, so the visor is a shallow dish
+  const BRIM_REACH = 0.42;
+  const BRIM_LIFT = -0.2; // visor rises gently away from the crown
+  const BRIM_CURL = 0.4; // tip curls up like a spoon
+  const BRIM_DISH = 0.13; // sides rise a little, so the visor is a shallow dish
   const brimU = 44;
   const brimV = 16;
 
@@ -913,7 +918,7 @@ function buildBaseballCap(
     const rootPt = domePoint(theta, 0.025, 0.004);
     const crescent = Math.cos(s * Math.PI * 0.5);
     const wingBias = 1.0 - 0.1 * s;
-    const reach = BRIM_REACH * Math.pow(crescent, 0.6) * wingBias * w;
+    const reach = BRIM_REACH * Math.pow(crescent, 0.4) * wingBias * w;
 
     const dirX = Math.sin(theta * 0.78);
     const dirZ = Math.cos(theta * 0.78);
@@ -930,7 +935,7 @@ function buildBaseballCap(
     );
   };
 
-  const brimThickness = 0.17;
+  const brimThickness = 0.24;
   const brimPos: number[] = [];
   const brimNormals: number[] = [];
   const brimIdx: number[] = [];
@@ -1002,7 +1007,7 @@ function buildBaseballCap(
   const brimEdgeGeo = new THREE.TubeGeometry(
     brimEdgeCurve,
     56,
-    0.046,
+    0.038,
     14,
     false
   );
@@ -1077,35 +1082,23 @@ function buildDrinkCupProp(materials: {
   const strawPts = [
     // Long straw with a bend near the top, as on the reference sheet.
     new THREE.Vector3(0.0, 0.25, 0.0),
-    new THREE.Vector3(0.0, 0.45, 0.0),
-    new THREE.Vector3(0.01, 0.58, 0.0),
-    new THREE.Vector3(0.06, 0.64, 0.0),
-    new THREE.Vector3(0.2, 0.74, 0.0),
+    new THREE.Vector3(0.0, 0.4, 0.0),
+    new THREE.Vector3(0.01, 0.51, 0.0),
+    new THREE.Vector3(0.055, 0.565, 0.0),
+    new THREE.Vector3(0.18, 0.65, 0.0),
   ];
   const strawCurve = new THREE.CatmullRomCurve3(strawPts);
-  const strawGeo = new THREE.TubeGeometry(strawCurve, 36, 0.036, 18, false);
+  const strawGeo = new THREE.TubeGeometry(strawCurve, 36, 0.055, 18, false);
   const strawMesh = new THREE.Mesh(strawGeo, materials.limeBrightMat);
   strawMesh.castShadow = true;
   cupGroup.add(strawMesh);
 
-  const spinePts = [
-    new THREE.Vector3(-0.019, 0.268, 0.004),
-    new THREE.Vector3(-0.019, 0.352, 0.004),
-    new THREE.Vector3(-0.011, 0.438, 0.004),
-    new THREE.Vector3(0.025, 0.484, 0.004),
-    new THREE.Vector3(0.132, 0.57, 0.004),
-  ];
-  const spineCurve = new THREE.CatmullRomCurve3(spinePts);
-  const spineGeo = new THREE.TubeGeometry(spineCurve, 36, 0.0185, 14, false);
+  // Purple stripe along the outer side of the straw, following its bend.
+  const spineCurve = new THREE.CatmullRomCurve3(strawPts.map((p) => p.clone().add(new THREE.Vector3(-0.024, 0.012, 0.006))));
+  const spineGeo = new THREE.TubeGeometry(spineCurve, 36, 0.02, 14, false);
   const spineMesh = new THREE.Mesh(spineGeo, materials.purpleTrimMat);
   cupGroup.add(spineMesh);
 
-  const tipRingGeo = new THREE.TorusGeometry(0.024, 0.009, 12, 24);
-  tipRingGeo.rotateY(Math.PI / 2);
-  tipRingGeo.rotateZ(-0.76);
-  const tipRingMesh = new THREE.Mesh(tipRingGeo, materials.purpleTrimMat);
-  tipRingMesh.position.set(0.146, 0.556, 0.0);
-  cupGroup.add(tipRingMesh);
 
   return cupGroup;
 }
@@ -1273,7 +1266,7 @@ export function createMascotRig(): MascotRigHandles {
   for (const side of [-1, 1]) {
     for (const f of freckleOffsets) {
       const dot = new THREE.Mesh(freckleGeo, freckleMat);
-      dot.scale.set(f.r * 0.6, f.r, f.r);
+      dot.scale.set(f.r * 0.48, f.r * 0.8, f.r * 0.8);
       const fx = side * Math.sqrt(Math.max(0.1, 0.75 - f.dz * f.dz));
       // Same spot relative to the face, snapped onto the body surface.
       const dir = new THREE.Vector3(fx, f.dy + faceParams().cy - 0.215, f.dz).normalize();
@@ -1287,16 +1280,16 @@ export function createMascotRig(): MascotRigHandles {
   const bellyY = -0.4;
   const bellyZ = frontSurfaceZ(0, bellyY) - 0.008;
   bellyStitchGroup.position.set(0, bellyY, bellyZ);
-  bellyStitchGroup.scale.setScalar(1.4);
+  bellyStitchGroup.scale.setScalar(1.7);
   bellyStitchGroup.rotation.x = 0.35;
 
-  const stitchCapsuleGeo = new THREE.CapsuleGeometry(0.019, 0.075, 10, 16);
+  const stitchCapsuleGeo = new THREE.CapsuleGeometry(0.014, 0.075, 10, 16);
   const stitch1 = new THREE.Mesh(stitchCapsuleGeo, plumFeatureMat);
   stitch1.rotation.z = Math.PI * 0.26;
-  stitch1.scale.set(1, 1, 0.72);
+  stitch1.scale.set(1, 1, 0.4);
   const stitch2 = new THREE.Mesh(stitchCapsuleGeo, plumFeatureMat);
   stitch2.rotation.z = -Math.PI * 0.26;
-  stitch2.scale.set(1, 1, 0.72);
+  stitch2.scale.set(1, 1, 0.4);
   bellyStitchGroup.add(stitch1, stitch2);
   floatGroup.add(bellyStitchGroup);
 
@@ -1307,7 +1300,7 @@ export function createMascotRig(): MascotRigHandles {
   // brim side up, so the band slopes like the reference.
   const capRotation = new THREE.Euler().setFromQuaternion(
     new THREE.Quaternion()
-      .setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.15)
+      .setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.25)
       .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.48, -0.8, 0.22, "YXZ"))),
     "YXZ"
   );
@@ -1354,9 +1347,9 @@ export function createMascotRig(): MascotRigHandles {
     limeBrightMat: cupBrightMat,
     purpleTrimMat,
   });
-  cupGroup.position.set(-0.7, -0.08, 0.82);
-  cupGroup.scale.setScalar(1.25); // chunkier cup, as in the reference
-  cupGroup.rotation.set(0.05, 0.0, 0.07);
+  cupGroup.position.set(-0.63, 0.0, 0.84);
+  cupGroup.scale.setScalar(1.12); // chunkier cup, as in the reference
+  cupGroup.rotation.set(0.05, 0.0, 0.2);
   rightArmHoldGroup.add(cupGroup);
 
   // Helper to attach a plump paw mitt at the end of each pose's arm curve
@@ -1388,9 +1381,9 @@ export function createMascotRig(): MascotRigHandles {
   // 6a. Rest Right Arm (connects shoulder (-0.75, 0.01, 0.04) -> rest cup paw (-0.84, -0.16, 0.86))
   const restRightArmGrp = buildArmWithPaw([
     new THREE.Vector3(-0.75, 0.01, 0.04),
-    new THREE.Vector3(-0.96, -0.09, 0.36),
-    new THREE.Vector3(-0.95, -0.16, 0.66),
-    new THREE.Vector3(-0.84, -0.16, 0.86),
+    new THREE.Vector3(-1.0, -0.08, 0.3),
+    new THREE.Vector3(-1.06, -0.13, 0.56),
+    new THREE.Vector3(-0.8, -0.22, 0.88), // paw wraps the cup's outer side, as on the sheet
   ]);
   rightArmHoldGroup.add(restRightArmGrp);
 
@@ -1410,15 +1403,15 @@ export function createMascotRig(): MascotRigHandles {
   const sipDz = getInnerFaceZ(0, 0.178) - 0.835;
   // The cup is held low and upright; the long straw reaches up to the mouth (straw tip kept where
   // the old short straw ended).
-  const SIP_DROP = -0.36;
-  const sipCupPos = new THREE.Vector3(-0.43, -0.26 + sipLift + SIP_DROP, 0.975 + sipDz);
+  const SIP_DROP = -0.21;
+  const sipCupPos = new THREE.Vector3(-0.28, -0.26 + sipLift + SIP_DROP, 1.02 + sipDz);
 
   // 6c. Sip Right Arm (connects shoulder (-0.75, 0.0, 0.06) -> sipping cup (-0.42, -0.28, 0.88))
   const sipRightArmGrp = buildArmWithPaw([
     new THREE.Vector3(-0.75, 0.0, 0.06),
     new THREE.Vector3(-0.82, -0.14 + sipLift * 0.4, 0.4),
-    new THREE.Vector3(-0.72, -0.25 + sipLift * 0.8 + SIP_DROP * 0.8, 0.82 + sipDz),
-    new THREE.Vector3(-0.5, -0.28 + sipLift + SIP_DROP, 1.04 + sipDz),
+    new THREE.Vector3(-0.62, -0.25 + sipLift * 0.8 + SIP_DROP * 0.8, 0.86 + sipDz),
+    new THREE.Vector3(-0.36, -0.28 + sipLift + SIP_DROP, 1.08 + sipDz),
   ]);
   sipRightArmGrp.visible = false;
   rightArmHoldGroup.add(sipRightArmGrp);
@@ -1703,8 +1696,8 @@ export function createMascotRig(): MascotRigHandles {
 
     rightArmHoldGroup.position.set(0, 0, 0);
     rightArmHoldGroup.rotation.set(0, 0, 0);
-    cupGroup.position.set(-0.7, -0.08, 0.82);
-    cupGroup.rotation.set(0.05, 0.0, 0.07);
+    cupGroup.position.set(-0.63, 0.0, 0.84);
+    cupGroup.rotation.set(0.05, 0.0, 0.2);
     showRightArmVariant("rest");
 
     pillEyes.scale.set(1, 1, 1);
@@ -1749,8 +1742,8 @@ export function createMascotRig(): MascotRigHandles {
   };
 
   let nextBlinkTime = 2.2;
-  const cupPosTarget = new THREE.Vector3(-0.7, -0.08, 0.82);
-  const cupRotTarget = new THREE.Euler(0.05, 0.0, 0.07);
+  const cupPosTarget = new THREE.Vector3(-0.63, 0.0, 0.84);
+  const cupRotTarget = new THREE.Euler(0.05, 0.0, 0.2);
   const leftArmRotTarget = new THREE.Euler(0, 0, 0);
 
   const updateAnimation = (params: {
@@ -1795,8 +1788,8 @@ export function createMascotRig(): MascotRigHandles {
     let bobFreq = 2.0;
     let bobAmp = 0.05;
 
-    cupPosTarget.set(-0.7, -0.08, 0.82);
-    cupRotTarget.set(0.05, 0.0, 0.07);
+    cupPosTarget.set(-0.63, 0.0, 0.84);
+    cupRotTarget.set(0.05, 0.0, 0.2);
     leftArmRotTarget.set(0, 0, 0);
     bounceLinesGroup.visible = false;
     showRightArmVariant("rest");
