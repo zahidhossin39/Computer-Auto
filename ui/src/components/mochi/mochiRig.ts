@@ -64,6 +64,7 @@ export const MOCHI_PARAMS = {
   brimSpan: 1.191, // brim root half-angle round the base
   brimFlare: 0.02,
   brimReach: 0.962, // how far the tip sits past the crown front
+  brimHinge: 0.7, // 0 = each strip hinges on its own root, 1 = the whole brim flips about one axis like a stiff plate
   brimTipW: 1.0, // outline width at the tip relative to the root span
   brimSq: 3.0, // outline squareness seen from above
   brimPitch: -0.45, // slope of the brim away from its root
@@ -424,7 +425,8 @@ export function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THR
       // hinge the strip up round its own root point, about the horizontal axis across the strip
       const dPlan = new THREE.Vector3(ox - root.x, 0, oz - root.z);
       if (dPlan.lengthSq() > 1e-8) {
-        const axis = new THREE.Vector3(0, 1, 0).cross(dPlan).normalize();
+        // per-strip hinge (wraps round the crown) blended toward one shared hinge across the brim (rigid plate)
+        const axis = new THREE.Vector3(0, 1, 0).cross(dPlan).normalize().lerp(new THREE.Vector3(1, 0, 0), p.brimHinge).normalize();
         q.sub(root).applyAxisAngle(axis, -p.brimFlip).add(root);
       }
     }
