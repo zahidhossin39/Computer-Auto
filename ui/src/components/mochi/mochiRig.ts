@@ -87,9 +87,9 @@ export const MOCHI_PARAMS = {
   cupH: 0.8,
   cupR: 0.33,
   pawR: 0.16,
-  sipRx: 0.0,
-  sipRy: 0.1,
-  sipRz: -0.1,
+  sipRx: 0.333,
+  sipRy: 0.794,
+  sipRz: -0.44,
   strawBend: 1.209,
 };
 export type MochiParams = typeof MOCHI_PARAMS;
