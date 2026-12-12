@@ -53,12 +53,12 @@ export const MOCHI_PARAMS = {
   baseF: 0.1, // front of the base rises where the brim attaches (blueprint 0.22; lower so the worn cap meets the head)
   baseFP: 2.475,
   baseB: 0.1, // back of the base dips
-  seamR: 0.0351,
+  seamR: 0.044,
   seamBow: 0, // the two seams beside the brim swing toward the front on their way up (radians at mid height)
   seamPhase: 0.346, // turns the six seams round the crown relative to the brim
   rootBand: 1, // front-panel arch over the brim root (the loop beside the brim edge on the sheet)
   rootBandT: 0.58, // its height up the crown (radians of t)
-  pipeR: 0.055, // headband
+  pipeR: 0.069, // headband
   btnR: 0.15,
   btnH: 0.085,
   brimSpan: 1.174, // brim root half-angle round the base
@@ -72,7 +72,7 @@ export const MOCHI_PARAMS = {
   brimCamber: 0.1, // centre of the brim higher than its side edges
   brimFlip: 1.4, // how Mochi wears it: brim hinged up round its root (0 = as in the blueprint)
   brimTh: 0.04,
-  brimPipeR: 0.045,
+  brimPipeR: 0.056,
   archW: 0.3825, // back opening half-width
   archH: 0.4625,
   archR: 0.06,
@@ -95,13 +95,14 @@ export const MOCHI_PARAMS = {
   cupRy: -0.4105,
   cupRz: 0.2982,
   cupH: 0.72,
+  cupBot: 0.78, // bottom radius relative to the rim (the sheet's cup tapers)
   cupR: 0.33,
   pawR: 0.2,
-  sipRx: -0.473,
-  sipRy: -0.47,
-  sipRz: -0.154,
+  sipRx: -0.577,
+  sipRy: -0.41,
+  sipRz: -0.204,
   strawLean: -0.095, // how far the straw tips over in the cup toward the lips while sipping
-  strawLift: -0.08, // straw slides along itself while sipping (< 0: pushed into the cup, so only a short stem shows)
+  strawLift: -0.067, // straw slides along itself while sipping (< 0: pushed into the cup, so only a short stem shows)
   strawR: 0.052, // straw tube radius
   strawBend: 1.136,
   // listening pose (sheet's second view): cup lifted beside the face, as offsets from the resting hold
@@ -112,8 +113,8 @@ export const MOCHI_PARAMS = {
   nearRy: 0.341,
   nearRz: -0.473,
   nearScale: 0.817, // the sheet draws the cup and paw smaller in the listening and sipping views
-  sipScale: 0.917,
-  sipReach: 0.096, // straw tip stands this far out from the pursed lips
+  sipScale: 0.855,
+  sipReach: 0.064, // straw tip stands this far out from the pursed lips
 };
 export type MochiParams = typeof MOCHI_PARAMS;
 /** Build switches (the lab turns the slow occlusion bake off while searching). */
@@ -529,7 +530,7 @@ function buildCup(p: MochiParams, mats: { cup: THREE.Material; trim: THREE.Mater
   // tapered wall with a softly rounded bottom edge (lathe: bottom centre, round corner, up the wall)
   const wall: THREE.Vector2[] = [new THREE.Vector2(0, -H / 2)];
   const rb = 0.07;
-  const rBot = R * 0.86;
+  const rBot = R * p.cupBot;
   for (let i = 0; i <= 8; i++) {
     const a = -Math.PI / 2 + (i / 8) * (Math.PI / 2);
     wall.push(new THREE.Vector2(rBot - rb + Math.cos(a) * rb, -H / 2 + rb + Math.sin(a) * rb));
@@ -637,8 +638,8 @@ function buildFace(p: MochiParams, plum: THREE.Material) {
   const puckerMouth = new THREE.Group();
   {
     const pts: THREE.Vector3[] = [];
-    const cy = p.mouthDy - 0.055;
-    const rc = 0.03;
+    const cy = p.mouthDy - 0.09; // the pursed mouth sits lower than the smile (measured on the sheet)
+    const rc = 0.039;
     for (let i = 0; i <= 20; i++) {
       const a = Math.PI * (0.3 + 1.4 * (i / 20)); // from upper right, round the left, to lower right
       pts.push(at(p.puckerDx + 0.03 + Math.cos(a) * rc * 0.8, cy + Math.sin(a) * rc * 1.25, 0.008).pos);
@@ -919,7 +920,7 @@ export function createMochiRig(): MascotRigHandles {
   const sipRot = new THREE.Euler(p.sipRx, p.sipRy, p.sipRz);
   // the pursed mouth sits a little below the resting smile
   // straw tip goes into the left side of the pursed "C" mouth, below the closed eyes
-  const mouth = bodyPointAt(p, p.facePhi + p.puckerDx - 0.005, p.faceEl + p.mouthDy - 0.055, p.sipReach).pos;
+  const mouth = bodyPointAt(p, p.facePhi + p.puckerDx - 0.005, p.faceEl + p.mouthDy - 0.09, p.sipReach).pos;
   // while sipping the straw is pushed down into the cup, so the cup rides high by the face
   const strawDrop = 0.0; // full straw shows between lid and lips, as on the sheet
   const strawObj = cupGroup.userData.straw as THREE.Object3D;
