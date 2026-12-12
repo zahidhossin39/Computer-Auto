@@ -27,7 +27,7 @@ export const MOCHI_PARAMS = {
   eyeDy: 0.02,
   eyeLen: 0.09,
   eyeR: 0.034,
-  mouthDy: -0.032,
+  mouthDy: -0.022,
   mouthW: 0.06,
   mouthR: 0.015,
   // belly x (angles)
@@ -136,7 +136,9 @@ function bodyField(x: number, y: number, z: number): number {
   if (Math.abs(t) >= 1) return 2;
   const { a, b, zc } = slice(t);
   if (a < 1e-6) return 2;
-  return Math.pow(Math.abs(x / a), BODY.n) + Math.pow(Math.abs((z - zc) / b), BODY.n);
+  // the back half can be slimmer than the front (the side view shows an egg, not a ball); 1 = symmetric
+  const bz = z < zc ? b * BODY.back : b;
+  return Math.pow(Math.abs(x / a), BODY.n) + Math.pow(Math.abs((z - zc) / bz), BODY.n);
 }
 /** Centre the angular coordinates (face window, features) are measured from. */
 const C0 = new THREE.Vector3(0, BODY.y0, 0);
@@ -220,7 +222,8 @@ function buildBodyGeometry(p: MochiParams): THREE.BufferGeometry {
     for (let i = 0; i < NA; i++) {
       const g = (i / NA) * Math.PI * 2;
       const sn = Math.sin(g), cs = Math.cos(g);
-      push(a * Math.sign(sn) * Math.pow(Math.abs(sn), e), y, zc + b * Math.sign(cs) * Math.pow(Math.abs(cs), e));
+      const bz = cs < 0 ? b * BODY.back : b; // slimmer back half, same as bodyField
+      push(a * Math.sign(sn) * Math.pow(Math.abs(sn), e), y, zc + bz * Math.sign(cs) * Math.pow(Math.abs(cs), e));
     }
   }
   push(0, BODY.y0 + BODY.H, slice(1).zc); // top pole
@@ -603,7 +606,7 @@ function buildFace(p: MochiParams, plum: THREE.Material) {
   const puckerMouth = new THREE.Group();
   {
     const pts: THREE.Vector3[] = [];
-    const cy = p.mouthDy - 0.045;
+    const cy = p.mouthDy - 0.055;
     const rc = 0.03;
     for (let i = 0; i <= 20; i++) {
       const a = Math.PI * (0.3 + 1.4 * (i / 20)); // from upper right, round the left, to lower right
@@ -885,7 +888,7 @@ export function createMochiRig(): MascotRigHandles {
   const sipRot = new THREE.Euler(p.sipRx, p.sipRy, p.sipRz);
   // the pursed mouth sits a little below the resting smile
   // straw tip goes into the left side of the pursed "C" mouth, below the closed eyes
-  const mouth = bodyPointAt(p, p.facePhi + p.puckerDx - 0.005, p.faceEl + p.mouthDy - 0.045, 0.03).pos;
+  const mouth = bodyPointAt(p, p.facePhi + p.puckerDx - 0.005, p.faceEl + p.mouthDy - 0.055, 0.03).pos;
   // while sipping the straw is pushed down into the cup, so the cup rides high by the face
   const strawDrop = 0.0; // full straw shows between lid and lips, as on the sheet
   const strawObj = cupGroup.userData.straw as THREE.Object3D;
