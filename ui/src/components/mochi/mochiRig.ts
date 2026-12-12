@@ -33,23 +33,42 @@ export const MOCHI_PARAMS = {
   bellyPhi: -0.03,
   bellyEl: -0.43,
   bellySize: 0.135,
-  // cap
-  capX: 0.3054,
+  // cap placement on the head (fitted to the mascot sheet)
+  capX: 0.3432,
   capY: 1.1291,
-  capZ: 0.0963,
+  capZ: 0.0461,
   capRx: 0.1,
-  capRy: -0.5001,
-  capRz: -0.337,
-  capSink: 0.015,
-  capScale: 0.4875,
-  capH: 1.18,
-  capDepth: 1.08,
-  brimSpan: 0.8562,
-  brimReach: 1.1701,
-  brimPitch: 0.55,
-  brimCurl: 0.1302,
-  brimTip: 0.633,
-  pipeR: 0.075,
+  capRy: -0.7,
+  capRz: -0.3,
+  capSink: -0.14,
+  capScale: 0.53,
+  // cap shape in its own frame (fitted to the cap blueprint): half crown width 1, brim toward +z
+  capH: 1.06, // apex height above the side of the base
+  capDepth: 1.03, // base half-depth front-to-back
+  crownP: 2.37, // dome profile: radius = (1 - h^P)^(1/E), h = height fraction (measured from the blueprint rows)
+  crownE: 2.76, // E seen in the side view (front/back of the dome)
+  crownEs: -0.27, // added to E at the sides (seen in the front/back views)
+  apexZ: -0.1075, // button sits a little behind the base centre
+  baseF: 0.2188, // front of the base rises where the brim attaches
+  baseFP: 2.475,
+  baseB: 0.2475, // back of the base dips
+  seamR: 0.0351,
+  pipeR: 0.07, // headband
+  btnR: 0.15,
+  btnH: 0.085,
+  brimSpan: 1.14, // brim root half-angle round the base
+  brimFlare: 0.02,
+  brimReach: 0.72, // how far the tip sits past the crown front
+  brimSq: 3.0, // outline squareness seen from above
+  brimPitch: -0.4, // slope of the brim away from its root
+  brimCurl: 0.15, // extra rise toward the tip
+  brimCamber: 0.1, // centre of the brim higher than its side edges
+  brimFlip: 1.3, // how Mochi wears it: brim hinged up round its root (0 = as in the blueprint)
+  brimTh: 0.04,
+  brimPipeR: 0.06,
+  archW: 0.3825, // back opening half-width
+  archH: 0.4625,
+  archR: 0.06,
   // free arm (character's left, +x)
   armX: 0.8302,
   armY: -0.1993,
@@ -260,32 +279,51 @@ function placeOnBody(p: MochiParams, obj: THREE.Object3D, phi: number, el: numbe
 }
 
 // ---------- cap
-function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THREE.Material; inner: THREE.Material }) {
+const capBaseY = (p: MochiParams, a: number) =>
+  p.baseF * Math.pow(Math.max(0, Math.cos(a)), p.baseFP) - p.baseB * Math.max(0, -Math.cos(a));
+/** Crown radius factor at height fraction h (0 base, 1 apex) and angle a. */
+function capProfile(p: MochiParams, a: number, h: number) {
+  const e = Math.max(0.3, p.crownE + p.crownEs * Math.sin(a) ** 2);
+  return Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.max(0, h)), p.crownP)), 1 / e);
+}
+/** Point on the crown: a round the base (0 = front), t from the base (0) to the button (pi/2). */
+function capCrownPt(p: MochiParams, a: number, t: number, off = 0) {
+  const s = Math.sin(t);
+  const rr = capProfile(p, a, s);
+  const yb = capBaseY(p, a);
+  const R = rr + off;
+  return new THREE.Vector3(Math.sin(a) * R, yb + (p.capH - yb) * s + off * s, Math.cos(a) * R * p.capDepth + p.apexZ * (1 - rr));
+}
+/** Is a crown point inside the back opening? */
+function inCapArch(p: MochiParams, v: THREE.Vector3) {
+  if (v.z > 0) return false;
+  const dy = (v.y - capBaseY(p, Math.PI)) / p.archH;
+  const dx = v.x / p.archW;
+  return dx * dx + dy * dy < 1;
+}
+export function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THREE.Material; inner: THREE.Material }) {
   const g = new THREE.Group();
-  const H = p.capH;
-  const DZ = p.capDepth;
-  // crown: superellipse dome over an oval base (radius 1 across, DZ front-to-back)
-  const crownPt = (a: number, t: number, off = 0) => {
-    const ct = Math.cos(t);
-    const rr = Math.pow(Math.max(0, ct), 0.8) + off;
-    return new THREE.Vector3(Math.sin(a) * rr, Math.sin(t) * (H + off), Math.cos(a) * rr * DZ);
-  };
-  const segA = 96;
-  const segT = 40;
+  const crownPt = (a: number, t: number, off = 0) => capCrownPt(p, a, t, off);
+  const segA = 120;
+  const segT = 44;
   const verts: number[] = [];
   const idx: number[] = [];
+  const pts: THREE.Vector3[] = [];
   for (let j = 0; j <= segT; j++) {
     const t = (j / segT) * (Math.PI / 2);
     for (let i = 0; i <= segA; i++) {
-      const a = (i / segA) * Math.PI * 2;
-      const v = crownPt(a, t);
+      const v = crownPt((i / segA) * Math.PI * 2, t);
+      pts.push(v);
       verts.push(v.x, v.y, v.z);
     }
   }
+  const tmp = new THREE.Vector3();
   for (let j = 0; j < segT; j++)
     for (let i = 0; i < segA; i++) {
       const a = j * (segA + 1) + i;
       const b = a + segA + 1;
+      tmp.copy(pts[a]).add(pts[b + 1]).multiplyScalar(0.5);
+      if (inCapArch(p, tmp)) continue; // back opening
       idx.push(a, a + 1, b, b, a + 1, b + 1);
     }
   const cg = new THREE.BufferGeometry();
@@ -295,77 +333,84 @@ function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THREE.Mate
   const crownMesh = new THREE.Mesh(cg, mats.body);
   crownMesh.castShadow = true;
   g.add(crownMesh);
-  // inner shell so the underside reads dark from below
+  // inside of the crown (seen through the back opening and from below)
   const inner = new THREE.Mesh(cg, mats.inner);
-  inner.scale.setScalar(0.97);
+  inner.scale.set(0.975, 0.94, 0.975);
   (inner.material as THREE.Material).side = THREE.BackSide;
   g.add(inner);
-  const r = p.pipeR;
-  // seams: six meridians, the first through the front centre
+  // six seams, the first down the front centre, all meeting at the button
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2;
-    const pts: THREE.Vector3[] = [];
-    for (let j = 0; j <= 16; j++) pts.push(crownPt(a, (j / 16) * (Math.PI / 2) * 0.97, 0.004));
-    g.add(tube(pts, r * 0.72, mats.trim, false, 32));
+    const seam: THREE.Vector3[] = [];
+    for (let j = 0; j <= 18; j++) {
+      const q = crownPt(a, (j / 18) * (Math.PI / 2) * 0.995, p.seamR * 0.4);
+      if (!inCapArch(p, q) || j === 18) seam.push(q);
+    }
+    // the back seam stops at the top of the opening
+    const kept = k === 3 ? seam.filter((q) => !inCapArch(p, q)) : seam;
+    if (kept.length > 1) g.add(tube(kept, p.seamR, mats.trim, false, 36));
   }
   // button
-  const btn = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), mats.body);
-  btn.scale.set(1, 0.65, 1);
-  btn.position.set(0, H + 0.03, 0);
+  const btn = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mats.body);
+  btn.scale.set(p.btnR, p.btnH, p.btnR);
+  btn.position.set(0, p.capH + p.btnH * 0.5, p.apexZ);
   g.add(btn);
-  // headband
+  // headband all the way round (it runs under the back opening too)
   const band: THREE.Vector3[] = [];
-  for (let i = 0; i < 64; i++) band.push(crownPt((i / 64) * Math.PI * 2, 0.02, 0.01));
-  g.add(tube(band, r, mats.trim, true, 128));
-  // back strap opening: dark half disc + purple arch
+  for (let i = 0; i < 96; i++) band.push(crownPt((i / 96) * Math.PI * 2, 0, -0.02)); // rolled edge, hugging the crown (stands ~0.05 proud)
+  g.add(tube(band, p.pipeR, mats.trim, true, 192));
+  // back opening border
+  const ybB = capBaseY(p, Math.PI);
   const arch: THREE.Vector3[] = [];
-  for (let i = 0; i <= 16; i++) {
-    const s = (i / 16) * Math.PI;
-    const a = Math.PI + Math.cos(s) * 0.32;
-    arch.push(crownPt(a, Math.sin(s) * 0.36 + 0.02, 0.006));
+  for (let i = 0; i <= 24; i++) {
+    const s = (i / 24) * Math.PI;
+    const xw = p.archW * Math.cos(s);
+    const hy = p.archH * Math.sin(s);
+    const t = Math.asin(Math.min(1, Math.max(0, hy / (p.capH - ybB))));
+    const rr = capProfile(p, Math.PI, Math.sin(t));
+    const a = Math.PI - Math.asin(Math.max(-1, Math.min(1, xw / rr)));
+    arch.push(crownPt(a, t, 0.004));
   }
-  g.add(tube(arch, r * 0.8, mats.trim, false, 32));
-  const holeShape = new THREE.Shape();
-  holeShape.absarc(0, 0, 0.3, 0, Math.PI, false);
-  const hole = new THREE.Mesh(new THREE.ShapeGeometry(holeShape, 16), mats.inner);
-  hole.position.copy(crownPt(Math.PI, 0.02, 0.004));
-  hole.rotation.y = Math.PI;
-  hole.scale.set(1, 1.05, 1);
-  g.add(hole);
-  // brim: leaf attached along the front of the band, pitched up by brimPitch, curled across
+  g.add(tube(arch, p.archR, mats.trim, false, 48));
+  // brim: from the root along the front of the base out to a rounded outline
   const span = p.brimSpan;
-  const nu = 40;
-  const nv = 14;
-  const brimSurf = (u: number, v: number, off: number) => {
-    // u in [-1,1] across, v in [0,1] root->tip
+  const W = Math.sin(span) * (1 + Math.min(0.04, p.brimFlare)); // no stub past the crown
+  const zEnd = Math.cos(span) * p.capDepth;
+  const L = p.capDepth + p.brimReach - zEnd;
+  const spow = (x: number, e: number) => Math.sign(x) * Math.pow(Math.abs(x), e);
+  const brimPt = (u: number, v: number, off: number) => {
     const a = u * span;
-    const root = crownPt(a, 0.0);
-    const out = Math.pow(Math.max(0, 1 - Math.abs(u) ** 2), Math.max(0.05, p.brimTip)) * p.brimReach;
-    // leaf grows forward (+z) from the root
-    const fwd = new THREE.Vector3(Math.sin(a) * 0.35, 0, 1).normalize();
-    const pt = root.clone().addScaledVector(fwd, out * v);
-    // curl: sides drop relative to the middle (a U across the brim)
-    pt.y -= p.brimCurl * u * u * v;
-    // pitch up about the x axis through the root line (z = DZ*cos(span)...)
-    const pivotZ = Math.cos(span) * DZ * 0.5;
-    const yz = new THREE.Vector2(pt.z - pivotZ, pt.y);
-    const ca = Math.cos(p.brimPitch * v ** 0.6);
-    const sa = Math.sin(p.brimPitch * v ** 0.6);
-    pt.z = pivotZ + yz.x * ca - yz.y * sa;
-    pt.y = yz.x * sa + yz.y * ca;
-    pt.y += off;
-    return pt;
+    const root = crownPt(a, 0);
+    const th = ((1 - u) / 2) * Math.PI;
+    const ox = W * spow(Math.cos(th), 2 / p.brimSq);
+    const oz = zEnd + L * spow(Math.sin(th), 2 / p.brimSq);
+    const x = root.x + (ox - root.x) * v;
+    const z = root.z + (oz - root.z) * v;
+    // same drop all across (the tip edge keeps the root's arch), fading out at the two ends where the brim is short
+    const full = Math.hypot(ox - root.x, oz - root.z);
+    const dc = p.brimReach * v * Math.min(1, full / (0.45 * p.brimReach)) ** 0.7;
+    const y = root.y + dc * Math.tan(p.brimPitch) + p.brimCurl * dc * dc + p.brimCamber * v * (1 - (x / W) ** 2) + off;
+    const q = new THREE.Vector3(x, y, z);
+    if (p.brimFlip) {
+      // hinge the strip up round its own root point, about the horizontal axis across the strip
+      const dPlan = new THREE.Vector3(ox - root.x, 0, oz - root.z);
+      if (dPlan.lengthSq() > 1e-8) {
+        const axis = new THREE.Vector3(0, 1, 0).cross(dPlan).normalize();
+        q.sub(root).applyAxisAngle(axis, -p.brimFlip).add(root);
+      }
+    }
+    return q;
   };
+  const nu = 64;
+  const nv = 16;
   const bv: number[] = [];
   const bi: number[] = [];
-  const th = 0.09;
-  for (const side of [0, 1]) {
+  for (const side of [0, 1])
     for (let j = 0; j <= nv; j++)
       for (let i = 0; i <= nu; i++) {
-        const q = brimSurf((i / nu) * 2 - 1, j / nv, side ? -th : 0);
+        const q = brimPt((i / nu) * 2 - 1, j / nv, side ? -p.brimTh : 0);
         bv.push(q.x, q.y, q.z);
       }
-  }
   const S = (nu + 1) * (nv + 1);
   for (let j = 0; j < nv; j++)
     for (let i = 0; i < nu; i++) {
@@ -374,23 +419,22 @@ function buildCap(p: MochiParams, mats: { body: THREE.Material; trim: THREE.Mate
       bi.push(a, b, a + 1, a + 1, b, b + 1);
       bi.push(S + a, S + a + 1, S + b, S + a + 1, S + b + 1, S + b);
     }
-  // rim strip joining top and bottom along the outer edge
-  const edge: THREE.Vector3[] = [];
-  for (let i = 0; i <= nu; i++) edge.push(brimSurf((i / nu) * 2 - 1, 1, -th / 2));
   const bg = new THREE.BufferGeometry();
   bg.setAttribute("position", new THREE.Float32BufferAttribute(bv, 3));
   bg.setIndex(bi);
   bg.computeVertexNormals();
   const brim = new THREE.Mesh(bg, mats.body);
-  (brim.material as THREE.Material).side = THREE.DoubleSide;
   brim.castShadow = true;
   g.add(brim);
-  // piping all the way round the brim edge (tip edge + the two short sides)
-  const pipe: THREE.Vector3[] = [];
-  for (let j = 0; j <= 6; j++) pipe.push(brimSurf(-1, j / 6, -th / 2));
-  for (let i = 1; i < nu; i++) pipe.push(edge[i]);
-  for (let j = 6; j >= 0; j--) pipe.push(brimSurf(1, j / 6, -th / 2));
-  g.add(tube(pipe, r * 0.85, mats.trim, false, 160));
+  // rolled purple edge round the brim outline
+  // it runs into the headband at both ends instead of stopping in a knob
+  const pipe: THREE.Vector3[] = [crownPt(-span * 1.04, 0, -0.02)];
+  for (let i = 2; i <= nu - 2; i++) pipe.push(brimPt((i / nu) * 2 - 1, 1, -p.brimTh / 2));
+  pipe.push(crownPt(span * 1.04, 0, -0.02));
+  const pc = new THREE.CatmullRomCurve3(pipe, false, "centripetal");
+  const pm = new THREE.Mesh(new THREE.TubeGeometry(pc, 160, p.brimPipeR, 12, false), mats.trim);
+  pm.castShadow = true;
+  g.add(pm);
   return g;
 }
 
@@ -574,7 +618,7 @@ function seatCap(p: MochiParams, cap: THREE.Object3D) {
   const ring: THREE.Vector3[] = [];
   for (let i = 0; i < 48; i++) {
     const a = (i / 48) * Math.PI * 2;
-    ring.push(new THREE.Vector3(Math.sin(a), 0, Math.cos(a) * p.capDepth).applyMatrix4(cap.matrix).sub(BODY_OFFSET_V));
+    ring.push(capCrownPt(p, a, 0).applyMatrix4(cap.matrix).sub(BODY_OFFSET_V));
   }
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cap.quaternion);
   const worst = (s: number) => {
@@ -609,7 +653,7 @@ export function createMochiRig(): MascotRigHandles {
   const plumFeatureMat = clay(0x6f5a7e, 0.9);
   plumFeatureMat.sheen = 0;
   const freckleMat = clay(0x9fb23e);
-  const capInnerMat = new THREE.MeshStandardMaterial({ color: 0x5f6b25, roughness: 0.9 });
+  const capInnerMat = new THREE.MeshStandardMaterial({ color: 0x84953a, roughness: 0.9 });
 
   const bodyGeo = bodyGeometryCached(p);
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
