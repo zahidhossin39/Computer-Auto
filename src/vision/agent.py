@@ -15,7 +15,7 @@ from PIL import Image
 import pyautogui
 import requests
 
-from src import jev
+from src import costs, jev
 from src.executor.guardrail import SafetyGuardrail
 from src.executor.windows import send_hotkey, type_text
 from src.vision import uia
@@ -49,6 +49,7 @@ class VisionAction:
     final: bool = False  # this action alone finishes the request: no look afterwards
     direction: str = "down"  # for scroll
     explanation: str = ""
+    element: str = ""  # exact UIA name of the element acted on: lets a success be replayed
 
 
 SYSTEM_PROMPT = """You are a desktop GUI automation agent working step by step.
@@ -196,6 +197,35 @@ def _parse_json(text: str) -> dict:
         except ValueError:
             i = text.find("{", i + 1)
     if found is None:
+        # Salvage JSON truncated mid-explanation when a thinking model hits max_tokens.
+        act_m = re.search(r'"action"\s*:\s*"([^"]+)"', text)
+        if act_m:
+            salvaged: dict = {"action": act_m.group(1)}
+            elem_m = re.search(r'"element"\s*:\s*(\d+)', text)
+            if elem_m:
+                salvaged["element"] = int(elem_m.group(1))
+            x_m = re.search(r'"x"\s*:\s*(-?\d+(?:\.\d+)?)', text)
+            y_m = re.search(r'"y"\s*:\s*(-?\d+(?:\.\d+)?)', text)
+            if x_m and y_m:
+                salvaged["x"] = float(x_m.group(1))
+                salvaged["y"] = float(y_m.group(1))
+            txt_m = re.search(r'"text"\s*:\s*"((?:[^"\\]|\\.)*)"', text)
+            if txt_m:
+                salvaged["text"] = txt_m.group(1)
+            dir_m = re.search(r'"direction"\s*:\s*"([^"]+)"', text)
+            if dir_m:
+                salvaged["direction"] = dir_m.group(1)
+            tgt_m = re.search(r'"target"\s*:\s*"((?:[^"\\]|\\.)*)"', text)
+            if tgt_m:
+                salvaged["target"] = tgt_m.group(1)
+            keys_m = re.search(r'"keys"\s*:\s*\[([^\]]*)\]', text)
+            if keys_m:
+                salvaged["keys"] = re.findall(r'"([^"]+)"', keys_m.group(1))
+            if '"submit": true' in text.lower() or '"submit":true' in text.lower():
+                salvaged["submit"] = True
+            if '"final": true' in text.lower() or '"final":true' in text.lower():
+                salvaged["final"] = True
+            return salvaged
         raise ValueError(f"no JSON action in model reply: {text[:80]!r}")
     return found
 
@@ -347,7 +377,7 @@ class VisionAgent:
             {"type": "image_url", "image_url": {"url": image_url}},
             {"type": "text", "text": text},
         ]})
-        body: dict = {"model": self.model_name, "messages": messages, "max_tokens": 512}
+        body: dict = {"model": self.model_name, "messages": messages, "max_tokens": 1024}
         lower_model = self.model_name.lower()
         is_reasoning = any(tok in lower_model for tok in ("/o1", "/o3", "/o4", "gpt-5"))
         if not is_reasoning:
@@ -380,7 +410,9 @@ class VisionAgent:
                 raise RuntimeError(last_err) from exc
 
             if r.status_code == 200:
-                reply_text = _extract_message_text(r.json())
+                data = r.json()
+                costs.record_usage("vision", data, str(data.get("model") or self.model_name))
+                reply_text = _extract_message_text(data)
                 try:
                     return parser(reply_text)
                 except ValueError as parse_err:
@@ -480,7 +512,8 @@ class VisionAgent:
                 return VisionAction(action="none", explanation="Cancelled")
             if picked and picked[0] != "none" and picked[1] >= JEV_CLICK_CONFIDENCE:
                 e = elements[int(picked[0]) - 1]
-                return VisionAction("click", *e.center, final=True, explanation=f"Click {e.kind} '{e.name}'")
+                return VisionAction("click", *e.center, final=True, explanation=f"Click {e.kind} '{e.name}'",
+                                    element=e.name)
 
         return planned.result()
 
@@ -507,16 +540,19 @@ class VisionAgent:
                          'Provide the exact "text" to type, or choose another action.')
                 data = self._ask(image, prompt + nudge, SYSTEM_PROMPT, cancel_event=cancel_event)
             x = y = None
+            element_name = ""
             n = _coerce_element_index(data.get("element"))
             act = data.get("action")
             if act in ("click", "double_click", "right_click", "type", "scroll") and n is not None and 1 <= n <= len(elements):
                 x, y = elements[n - 1].center
+                element_name = elements[n - 1].name
             elif act == "type":
                 # No target given: type into the window's own text area rather than
                 # blindly at whatever happens to hold focus.
                 field = next((e for e in elements if e.kind in ("Document", "Edit")), None)
                 if field:
                     x, y = field.center
+                    element_name = field.name
                 elif data.get("target"):
                     x, y = self._locate(data["target"], image, crop_size, cancel_event=cancel_event)
                     x, y = x + box[0] + origin[0], y + box[1] + origin[1]
@@ -533,6 +569,7 @@ class VisionAgent:
                 direction="up" if str(data.get("direction", "")).lower() == "up" else "down",
                 keys=data.get("keys") or [],
                 explanation=data.get("explanation", ""),
+                element=element_name,
             )
         except Exception as e:
             return VisionAction(action="none", explanation=str(e))

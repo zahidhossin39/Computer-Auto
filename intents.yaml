@@ -279,10 +279,13 @@ intents:
       - "close current tab"
       - "close browser tab"
       - "close the browser tab"
+      - "close this tap"
+      - "close tap"
       - "close website"
       - "close this website"
       - "close this website only"
       - "close the website"
+      - "close the tab that is opened here"
       - "close webpage"
       - "close this webpage"
     action:

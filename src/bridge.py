@@ -20,7 +20,8 @@ if __package__ is None or __package__ == "":
     if _REPO_ROOT not in sys.path:
         sys.path.insert(0, _REPO_ROOT)
 
-from src.config import DEFAULT_VISION_MODEL, _upgrade_model_id, save_merged_settings
+from src import costs
+from src.config import DEFAULT_VISION_MODEL, _upgrade_model_id, active_stt_cloud_model, save_merged_settings
 
 try:
     from src.updater import APP_VERSION
@@ -64,6 +65,9 @@ class _BridgeUIAdapter:
     def log(self, message: str) -> None:
         self._bridge.emit_log(message)
 
+    def command_done(self, payload: Dict[str, Any]) -> None:
+        self._bridge.emit({"event": "command", **payload})
+
     def set_transcript(self, text: str) -> None:
         self._bridge.emit_log(f'[STT]: "{text}"', kind="info")
 
@@ -97,6 +101,7 @@ class StdioBridge:
 
         self.daemon = daemon
         self.daemon.ui = _BridgeUIAdapter(self)
+        costs.ledger.on_change = lambda summary: self.emit({"event": "costs", "data": summary})
         if hasattr(self.daemon, "recorder") and hasattr(self.daemon.recorder, "on_level"):
             self.daemon.recorder.on_level = self.emit_audio_level
 
@@ -117,9 +122,15 @@ class StdioBridge:
             self._out.write(line + "\n")
             self._out.flush()
 
+    def emit_costs(self) -> None:
+        self.emit({"event": "costs", "data": costs.ledger.summary()})
+
     def emit_state(self, state: str, text: str, detail: str = "") -> None:
         self._current_state = (state, text, detail)
-        self.emit({"event": "state", "state": state, "text": text, "detail": detail})
+        # The On/Off key follows the listening session, not the mic: the mic is briefly off
+        # while a command runs, but the session is still on.
+        self.emit({"event": "state", "state": state, "text": text, "detail": detail,
+                   "continuous": bool(getattr(self.daemon, "continuous", False))})
 
     def emit_audio_level(self, level: float) -> None:
         try:
@@ -144,6 +155,17 @@ class StdioBridge:
             "theme": getattr(cfg, "theme", "dark"),
             "max_vision_steps": int(getattr(cfg, "max_vision_steps", 8)),
             "use_jev": bool(getattr(cfg, "use_jev", True)),
+            "mascot_preset": str(getattr(cfg, "mascot_preset", "matcha")),
+            "mascot_body_color": str(getattr(cfg, "mascot_body_color", "#b5ca4a")),
+            "mascot_trim_color": str(getattr(cfg, "mascot_trim_color", "#877295")),
+            "mascot_cup_color": str(getattr(cfg, "mascot_cup_color", "#bed252")),
+            "mascot_show_cap": bool(getattr(cfg, "mascot_show_cap", True)),
+            "mascot_show_cup": bool(getattr(cfg, "mascot_show_cup", True)),
+            "mascot_scale": str(getattr(cfg, "mascot_scale", "compact")),
+            "overlay_enabled": bool(getattr(cfg, "overlay_enabled", True)),
+            "hotkey_vk": int(getattr(cfg, "hotkey_vk", 0xA2)),
+            "hotkey_taps": int(getattr(cfg, "hotkey_taps", 2)),
+            "hotkey_label": str(getattr(cfg, "hotkey_label", "Left Ctrl")),
             "has_api_key": bool(api_key),
             "masked_key": _mask_key(api_key),
             "has_local_model": bool(getattr(self.daemon.recognizer, "has_local_model", False)),
@@ -304,6 +326,10 @@ class StdioBridge:
             to_save["stt_cloud_model"] = stt_model
             cfg.stt_cloud_model = stt_model
 
+        if raw.get("stt_engine") in ("parakeet", "cloud"):
+            to_save["stt_engine"] = raw["stt_engine"]
+            cfg.stt_engine = raw["stt_engine"]
+
         if raw.get("vision_api_base"):
             base = str(raw["vision_api_base"]).strip()
             to_save["vision_api_base"] = base
@@ -324,6 +350,41 @@ class StdioBridge:
             to_save["use_jev"] = use_jev
             cfg.use_jev = use_jev
 
+        for str_key in ("mascot_preset", "mascot_body_color", "mascot_trim_color", "mascot_cup_color"):
+            if raw.get(str_key):
+                val = str(raw[str_key]).strip()
+                to_save[str_key] = val
+                setattr(cfg, str_key, val)
+
+        for bool_key in ("mascot_show_cap", "mascot_show_cup", "overlay_enabled"):
+            if bool_key in raw:
+                val = bool(raw[bool_key])
+                to_save[bool_key] = val
+                setattr(cfg, bool_key, val)
+
+        if raw.get("mascot_scale") in ("mini", "compact", "standard"):
+            scale = str(raw["mascot_scale"])
+            to_save["mascot_scale"] = scale
+            cfg.mascot_scale = scale
+
+        if "hotkey_vk" in raw or "hotkey_taps" in raw:
+            from src.trigger.hotkey import valid_hotkey
+            try:
+                vk = int(raw.get("hotkey_vk", getattr(cfg, "hotkey_vk", 0xA2)))
+                taps = int(raw.get("hotkey_taps", getattr(cfg, "hotkey_taps", 2)))
+            except (TypeError, ValueError):
+                vk, taps = -1, -1
+            if valid_hotkey(vk, taps):
+                label = str(raw.get("hotkey_label") or getattr(cfg, "hotkey_label", "") or f"Key {vk}")
+                to_save.update(hotkey_vk=vk, hotkey_taps=taps, hotkey_label=label)
+                cfg.hotkey_vk, cfg.hotkey_taps, cfg.hotkey_label = vk, taps, label
+                listener = getattr(self.daemon, "hotkey_listener", None)
+                if listener is not None and hasattr(listener, "set_hotkey"):
+                    listener.set_hotkey(vk, taps)
+            else:
+                self.emit_log("[SHORTCUT]: That key can't be the listening shortcut "
+                              "(Esc is the stop key; letters and space need a double tap).", kind="error")
+
         if "max_vision_steps" in raw and raw["max_vision_steps"] is not None:
             try:
                 steps = int(raw["max_vision_steps"])
@@ -339,7 +400,7 @@ class StdioBridge:
             self.daemon.router.use_jev = cfg.use_jev
 
         if hasattr(self.daemon, "recognizer") and self.daemon.recognizer is not None:
-            self.daemon.recognizer.cloud_model = cfg.stt_cloud_model
+            self.daemon.recognizer.cloud_model = active_stt_cloud_model(cfg)
 
         if hasattr(self.daemon, "vision") and self.daemon.vision is not None:
             self.daemon.vision.model_name = cfg.vision_model
@@ -376,6 +437,7 @@ class StdioBridge:
             self.emit_settings()
             self.emit_intents()
             self.emit_queue()
+            self.emit_costs()
             if self._get_learned_module() is not None:
                 self.emit_learned()
                 self.emit_mcp_config()

@@ -39,7 +39,7 @@ def get_appdata_dir() -> Path:
 
 def _upgrade_model_id(model_id: Any) -> str:
     """Upgrade deprecated model slugs to their current replacement."""
-    slug = str(model_id or "").strip()
+    slug = str(model_id or "").strip().lstrip("~")
     return DEPRECATED_MODEL_MAP.get(slug, slug)
 
 
@@ -164,12 +164,24 @@ class AppConfig:
     stt_model_dir: str = "models/parakeet-tdt-0.6b-int8"
     vision_model: str = DEFAULT_VISION_MODEL  # OpenRouter vision model
     use_jev: bool = True  # Jev understands commands the trigger list misses
-    stt_cloud_model: str = ""  # "" = on-device Parakeet; else an OpenRouter transcription model
+    stt_cloud_model: str = ""  # the cloud model to use when stt_engine == "cloud"
+    stt_engine: str = "parakeet"  # "parakeet" (on-device) or "cloud"; the Settings choice
     vision_api_base: str = "https://openrouter.ai/api/v1"  # any OpenAI-compatible endpoint
     vision_api_key: str = ""  # "" = the OpenRouter key
     theme: str = "dark"
     minimize_to_tray: bool = False
     max_vision_steps: int = 8
+    mascot_preset: str = "matcha"
+    mascot_body_color: str = "#b5ca4a"
+    mascot_trim_color: str = "#877295"
+    mascot_cup_color: str = "#bed252"
+    mascot_show_cap: bool = True
+    mascot_show_cup: bool = True
+    mascot_scale: str = "compact"
+    overlay_enabled: bool = True
+    hotkey_vk: int = 0xA2  # listening shortcut key (Windows virtual-key code), default Left Ctrl
+    hotkey_taps: int = 2  # 1 = single tap toggles, 2 = double-tap starts / one tap stops
+    hotkey_label: str = "Left Ctrl"
 
 
 def load_intents(config_path: Optional[Path] = None) -> List[Intent]:
@@ -352,6 +364,14 @@ def save_settings(values: Dict[str, Any]) -> None:
     save_merged_settings(values)
 
 
+def active_stt_cloud_model(config: "AppConfig") -> str:
+    """The cloud STT model to call, or "" for on-device. Choosing Parakeet in Settings used to
+    be ignored: any saved stt_cloud_model sent every command to the cloud (3-16s each)."""
+    model = getattr(config, "stt_cloud_model", "") or ""
+    engine = getattr(config, "stt_engine", "") or ("cloud" if model else "parakeet")
+    return model if engine == "cloud" else ""
+
+
 def load_config() -> AppConfig:
     """Load full application configuration from merged settings and .env."""
     config = AppConfig(intents=load_intents())
@@ -365,6 +385,8 @@ def load_config() -> AppConfig:
         config.use_jev = bool(settings["use_jev"])
     if settings.get("stt_cloud_model") is not None:
         config.stt_cloud_model = _upgrade_model_id(settings["stt_cloud_model"])
+    # Same default rule as AppSettings in src-tauri/src/engine.rs
+    config.stt_engine = str(settings.get("stt_engine") or ("cloud" if config.stt_cloud_model else "parakeet"))
     if settings.get("vision_api_base"):
         config.vision_api_base = str(settings["vision_api_base"])
     vkey = str(settings.get("vision_api_key") or settings.get("openrouter_api_key") or "").strip()
@@ -374,6 +396,31 @@ def load_config() -> AppConfig:
         config.theme = str(settings["theme"])
     if "minimize_to_tray" in settings:
         config.minimize_to_tray = bool(settings["minimize_to_tray"])
+    if settings.get("mascot_preset"):
+        config.mascot_preset = str(settings["mascot_preset"]).strip()
+    if settings.get("mascot_body_color"):
+        config.mascot_body_color = str(settings["mascot_body_color"]).strip()
+    if settings.get("mascot_trim_color"):
+        config.mascot_trim_color = str(settings["mascot_trim_color"]).strip()
+    if settings.get("mascot_cup_color"):
+        config.mascot_cup_color = str(settings["mascot_cup_color"]).strip()
+    if "mascot_show_cap" in settings:
+        config.mascot_show_cap = bool(settings["mascot_show_cap"])
+    if "mascot_show_cup" in settings:
+        config.mascot_show_cup = bool(settings["mascot_show_cup"])
+    if settings.get("mascot_scale") in ("mini", "compact", "standard"):
+        config.mascot_scale = str(settings["mascot_scale"])
+    if "overlay_enabled" in settings:
+        config.overlay_enabled = bool(settings["overlay_enabled"])
+    try:  # same defaults as AppSettings in src-tauri/src/engine.rs
+        from src.trigger.hotkey import valid_hotkey
+        vk = int(settings.get("hotkey_vk", config.hotkey_vk))
+        taps = int(settings.get("hotkey_taps", config.hotkey_taps))
+        if valid_hotkey(vk, taps):
+            config.hotkey_vk, config.hotkey_taps = vk, taps
+            config.hotkey_label = str(settings.get("hotkey_label") or config.hotkey_label)
+    except (TypeError, ValueError):
+        pass
     raw_steps = settings.get("max_vision_steps")
     if raw_steps is not None:
         try:

@@ -52,6 +52,9 @@ class AudioRecorder:
         self.post_speech_silence = 0.6
         self.max_duration = 7.5
         self.calibration_s = 0.3  # see _process_vad
+        self._skip_calibration = False
+        # True while the app itself is talking (TTS): that audio is dropped, never transcribed
+        self.is_muted: Optional[Callable[[], bool]] = None
 
     def _process_vad(self, chunk: np.ndarray) -> None:
         """Process chunk for voice activity and trigger silence auto-stop."""
@@ -79,6 +82,7 @@ class AudioRecorder:
         # unless the user is already speaking immediately after re-arm (peak >= 0.020).
         if (
             not self._speech_detected
+            and not self._skip_calibration
             and now - self._recording_start_time < self.calibration_s
             and peak < 0.020
         ):
@@ -161,6 +165,8 @@ class AudioRecorder:
         """sounddevice stream callback accumulating audio and checking for silence."""
         if not self.is_recording:
             return
+        if self.is_muted is not None and self.is_muted():
+            return  # our own voice (TTS) must not become the next command
 
         # Multi-channel to mono downmix: average all channels to ensure any active mic is captured
         if indata.ndim > 1 and indata.shape[1] > 1:
@@ -203,12 +209,17 @@ class AudioRecorder:
             self._process_vad(mono)
 
 
-    def start(self) -> None:
-        """Start capturing audio with automatic hardware sample-rate and channel negotiation."""
+    def start(self, keep_noise: bool = False) -> None:
+        """Start capturing audio with automatic hardware sample-rate and channel negotiation.
+
+        keep_noise reuses the room level measured on the last recording, so a re-arm inside a
+        session is listening for speech at once instead of spending 0.3s calibrating."""
         self.last_error = None
         self._speech_detected = False
         self._silence_start_time = 0.0
-        self._noise = None
+        self._skip_calibration = keep_noise and self._noise is not None
+        if not self._skip_calibration:
+            self._noise = None
         self._voice_streak_chunks = 0
         self._voice_streak_sec = 0.0
         self._active_streak_chunks = 0

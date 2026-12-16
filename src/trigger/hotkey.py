@@ -14,6 +14,22 @@ VK_LCONTROL = 0xA2
 VK_CONTROL = 0x11
 VK_ESCAPE = 0x1B
 
+DEFAULT_HOTKEY_VK = VK_LCONTROL
+DEFAULT_HOTKEY_TAPS = 2
+
+# Keys you type with: a single tap of these would flip listening while typing.
+_TYPING_VKS = (
+    set(range(0x30, 0x3A)) | set(range(0x41, 0x5B)) | set(range(0x60, 0x70))
+    | {0x08, 0x09, 0x0D, 0x20, 0x2E} | set(range(0xBA, 0xC1)) | set(range(0xDB, 0xE0))
+)
+
+
+def valid_hotkey(vk: int, taps: int) -> bool:
+    """Esc is the emergency stop, and a typing key needs a double tap."""
+    if not (0 < int(vk) < 0xFF) or vk == VK_ESCAPE or taps not in (1, 2):
+        return False
+    return not (taps == 1 and vk in _TYPING_VKS)
+
 
 class DoubleTapDetector:
     """State machine detecting double-taps within a millisecond threshold."""
@@ -23,8 +39,10 @@ class DoubleTapDetector:
         threshold_ms: int = 500,
         on_toggle: Optional[Callable[[bool], None]] = None,
         on_panic: Optional[Callable[[], None]] = None,
+        taps: int = DEFAULT_HOTKEY_TAPS,
     ):
         self.threshold_s = threshold_ms / 1000.0
+        self.taps = taps  # 1: every tap toggles; 2: double-tap starts, one tap stops
         self.on_toggle = on_toggle
         self.on_panic = on_panic
         self.last_tap_time: float = 0.0
@@ -44,6 +62,10 @@ class DoubleTapDetector:
                 self.is_listening = False
                 self.last_tap_time = 0.0
                 toggled, new_state = True, False
+            elif self.taps == 1:
+                self.is_listening = True
+                self.last_tap_time = 0.0
+                toggled, new_state = True, True
             elif 0.05 < elapsed <= self.threshold_s:
                 # Double-tap detected!
                 self.is_listening = not self.is_listening
@@ -57,7 +79,8 @@ class DoubleTapDetector:
 
         # Call callback outside lock to avoid deadlocks
         if toggled and self.on_toggle:
-            print(f"[HOTKEY] {'Stop tap' if not new_state else 'Double-tap'} detected! Listening={new_state}")
+            kind = "Stop tap" if not new_state else ("Tap" if self.taps == 1 else "Double-tap")
+            print(f"[HOTKEY] {kind} detected! Listening={new_state}")
             self.on_toggle(new_state)
 
         return toggled
@@ -93,24 +116,37 @@ class GlobalHotkeyListener:
         threshold_ms: int = 500,
         on_toggle: Optional[Callable[[bool], None]] = None,
         on_panic: Optional[Callable[[], None]] = None,
+        vk: int = DEFAULT_HOTKEY_VK,
+        taps: int = DEFAULT_HOTKEY_TAPS,
     ):
         self.detector = DoubleTapDetector(
-            threshold_ms=threshold_ms, on_toggle=on_toggle, on_panic=on_panic
+            threshold_ms=threshold_ms, on_toggle=on_toggle, on_panic=on_panic, taps=taps
         )
+        self.vk = vk
         self._running = False
         self._poll_thread: Optional[threading.Thread] = None
+
+    def set_hotkey(self, vk: int, taps: int) -> bool:
+        """Change the listening shortcut live. Returns False (and keeps the old one) if invalid."""
+        if not valid_hotkey(vk, taps):
+            return False
+        self.vk = int(vk)
+        self.detector.taps = int(taps)
+        self.detector.last_tap_time = 0.0
+        print(f"[HOTKEY] Shortcut is now vk=0x{self.vk:02X}, {taps} tap(s)")
+        return True
 
     def _windows_poller_loop(self) -> None:
         """Background thread polling Windows GetAsyncKeyState directly."""
         ctrl_was_pressed = False
         esc_was_pressed = False
-        print("[HOTKEY] Win32 poller thread started (polling LCtrl + Escape)")
+        print(f"[HOTKEY] Win32 poller thread started (shortcut vk=0x{self.vk:02X} + Escape)")
 
         while self._running:
             try:
-                # Check Left Ctrl (0xA2) — use bitwise check, not Python 'or'
-                lctrl_state = win32api.GetAsyncKeyState(VK_LCONTROL)
-                ctrl_is_pressed = bool(lctrl_state & 0x8000)
+                # The listening shortcut key (default Left Ctrl); bitwise check, not Python 'or'
+                key_state = win32api.GetAsyncKeyState(self.vk)
+                ctrl_is_pressed = bool(key_state & 0x8000)
 
                 ours = time.time() < _suppress_until  # keys the app is sending itself
                 if ctrl_is_pressed and not ctrl_was_pressed and not ours:

@@ -1,0 +1,63 @@
+/* Studio look: calm, warm, cozy. Light is a sunny studio; .dark is the same studio at night.
+   Every studio component reads these variables, so both themes stay in step. */
+@import "@fontsource-variable/fraunces/full.css";
+@import "@fontsource-variable/nunito/index.css";
+
+:root {
+  --canvas: #f7f3ee;
+  --side: #efe8de;
+  --card: #fffdfa;
+  --ink: #262138;
+  --ink-soft: #6f6880;
+  --line: #e6ddd0;
+  --accent: #ef5f3c;
+  --sage: #3f9a6c;
+  --sage-soft: #dcefe2;
+  --lilac: #efe9ff;
+  --lilac-ink: #5b45c9;
+  --butter: #fff0c2;
+  --butter-ink: #8a6100;
+  --danger: #c8402a;
+  --on-ink: #fffdfa;
+  --shadow: 38 33 56;
+}
+.dark {
+  --canvas: #1c1924;
+  --side: #16141d;
+  --card: #25212f;
+  --ink: #f3eee6;
+  --ink-soft: #a9a1b8;
+  --line: #363044;
+  --accent: #ff7a5a;
+  --sage: #5cc08e;
+  --sage-soft: #1f3a2d;
+  --lilac: #2d2547;
+  --lilac-ink: #b9a8ff;
+  --butter: #3a3119;
+  --butter-ink: #ffd877;
+  --danger: #ff7a6b;
+  --on-ink: #1c1924;
+  --shadow: 0 0 0;
+}
+
+.studio {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Nunito Variable", "Segoe UI", system-ui, sans-serif;
+}
+.studio .font-display { font-variation-settings: "SOFT" 100, "opsz" 72; }
+.studio ::selection { background: var(--lilac); color: var(--lilac-ink); }
+.studio input, .studio textarea { caret-color: var(--accent); }
+.studio :focus-visible { outline: 2.5px solid var(--lilac-ink); outline-offset: 2px; border-radius: 10px; }
+.studio ::-webkit-scrollbar { width: 10px; height: 10px; }
+.studio ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+.studio ::-webkit-scrollbar-track { background: transparent; }
+.card-shadow { box-shadow: 0 1px 0 var(--line), 0 8px 24px -16px rgb(var(--shadow) / 0.3); }
+.tabular { font-variant-numeric: tabular-nums; }
+
+@keyframes line-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.line-in { animation: line-in 320ms cubic-bezier(0.16, 1, 0.3, 1); }
+@media (prefers-reduced-motion: reduce) { .line-in { animation: none; } }

@@ -249,3 +249,21 @@ def test_vad_detects_immediate_speech_during_calibration_window():
     assert recorder._noise is None
 
 
+
+
+def test_rearm_keeps_room_level_and_drops_our_own_voice():
+    """Re-arming inside a session skips the 0.3s calibration; TTS audio is never recorded."""
+    rec = AudioRecorder(sample_rate=16000)
+    rec._noise = (0.004, 0.001)
+    rec.is_recording = True
+    rec._skip_calibration = True
+    rec._recording_start_time = __import__("time").time()  # inside the calibration window
+    rec.feed_audio_chunk(np.ones((1600, 1), dtype=np.float32) * 0.2)
+    rec.feed_audio_chunk(np.ones((1600, 1), dtype=np.float32) * 0.2)
+    assert rec._speech_detected  # heard at once, no calibration pause
+
+    rec2 = AudioRecorder(sample_rate=16000)
+    rec2.is_recording = True
+    rec2.is_muted = lambda: True
+    rec2._audio_callback(np.ones((1600, 1), dtype=np.float32) * 0.2, 1600, None, None)
+    assert rec2._buffer == []

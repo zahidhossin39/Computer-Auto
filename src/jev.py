@@ -5,6 +5,8 @@ from typing import Optional
 
 import requests
 
+from src import costs
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -37,7 +39,9 @@ def choose(state: dict, instructions: str, options: dict) -> Optional[tuple]:
             timeout=15,
         )
         r.raise_for_status()
-        answer = r.json()["answers"]["q"]
+        data = r.json()
+        costs.record_usage("jev", data, MODEL)
+        answer = data["answers"]["q"]
         return answer["choice"], float(answer["confidence"])
     except Exception as e:
         print(f"[JEV]: unavailable ({e})")

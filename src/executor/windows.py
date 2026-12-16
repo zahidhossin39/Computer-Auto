@@ -389,6 +389,25 @@ class WindowsExecutor:
         if hwnd and win32gui and hwnd != win32gui.GetForegroundWindow():
             self.focus_window(hwnd)
 
+    @staticmethod
+    def _resolve_hwnd(target: Optional[str]) -> Optional[int]:
+        """Resolve either a numeric HWND string or an app/window title substring to an HWND."""
+        raw = str(target or "").strip()
+        if not raw:
+            return None
+        try:
+            return int(raw)
+        except ValueError:
+            pass
+        try:
+            from src import apps
+            win = apps.find_window(raw)
+            if win:
+                return int(win[0])
+        except Exception:
+            pass
+        return None
+
     def run_action(self, action: IntentAction) -> bool:
         """hotkey / open_app / type_text / open_url intents: no vision call needed."""
         try:
@@ -431,23 +450,36 @@ class WindowsExecutor:
                 except Exception:
                     return False
             elif action.type == "focus_window" and action.target:
-                return self.focus_window(int(action.target))
+                hwnd = self._resolve_hwnd(action.target)
+                return self.focus_window(hwnd) if hwnd else False
             elif action.type == "minimize_window" and action.target:
                 if win32gui is None or win32con is None:
                     return False
-                win32gui.ShowWindow(int(action.target), win32con.SW_MINIMIZE)
+                hwnd = self._resolve_hwnd(action.target)
+                if not hwnd:
+                    return False
+                win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
             elif action.type == "maximize_window" and action.target:
                 if win32gui is None or win32con is None:
                     return False
-                win32gui.ShowWindow(int(action.target), win32con.SW_MAXIMIZE)
+                hwnd = self._resolve_hwnd(action.target)
+                if not hwnd:
+                    return False
+                win32gui.ShowWindow(hwnd, win32con.SW_MAXIMIZE)
             elif action.type == "restore_window" and action.target:
                 if win32gui is None or win32con is None:
                     return False
-                win32gui.ShowWindow(int(action.target), win32con.SW_RESTORE)
+                hwnd = self._resolve_hwnd(action.target)
+                if not hwnd:
+                    return False
+                win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
             elif action.type == "close_window" and action.target:
                 if win32gui is None or win32con is None:
                     return False
-                win32gui.PostMessage(int(action.target), win32con.WM_CLOSE, 0, 0)
+                hwnd = self._resolve_hwnd(action.target)
+                if not hwnd:
+                    return False
+                win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
             elif action.type == "search_in_browser" and action.target:
                 self._focus_target()
                 send_hotkey("ctrl", "l")

@@ -491,4 +491,87 @@ def test_jev_options_deduplicated_no_probability_split(router, monkeypatch):
     assert "open_app:chrome" not in captured_options
 
 
+def test_mcp_history_regression_routes(router, monkeypatch):
+    """Verify real-world phrases uncovered via MCP history route deterministically."""
+    from src import apps
 
+    sample_profiles = [
+        {"index": 1, "dir": "Default", "name": "Zaid hossain", "email": "zahidhossin39@gmail.com"},
+        {"index": 2, "dir": "Profile 2", "name": "Zaid", "email": "zahidhossin509@gmail.com"},
+        {"index": 3, "dir": "Profile 5", "name": "Zaid", "email": "zahidhosson28@gmail.com"},
+        {"index": 4, "dir": "Profile 6", "name": "zahid", "email": "zahidhossain3009@gmail.com"},
+        {"index": 5, "dir": "Profile 7", "name": "Zaid", "email": "hello.zaidhossain@gmail.com"},
+    ]
+    monkeypatch.setattr(apps, "chrome_profiles", lambda: sample_profiles)
+
+    res_tap = router.route("close this tap")
+    assert res_tap.is_vision is False
+    assert res_tap.intent is not None
+    assert res_tap.intent.name == "close_tab"
+
+    for phrase in ("click fifth number profile", "open fifth five", "open pip profile"):
+        res_prof = router.route(phrase)
+        assert res_prof.is_vision is False, f"Expected deterministic route for {phrase!r}"
+        assert res_prof.intent is not None
+        assert res_prof.intent.name == "open_chrome_profile"
+        assert res_prof.intent.action.args == ["--profile-directory=Profile 7"]
+
+    res_gmail = router.route("click gmail")
+    assert res_gmail.is_vision is False
+    assert res_gmail.intent.action.target == "https://mail.google.com"
+
+    res_gemini = router.route("click gminai")
+    assert res_gemini.is_vision is False
+    assert res_gemini.intent.action.target == "https://gemini.google.com"
+
+    res_yt_right = router.route("right, youtube")
+    assert res_yt_right.is_vision is False
+    assert res_yt_right.intent.action.target == "https://www.youtube.com"
+
+    res_yt_write = router.route("write youtube.com")
+    assert res_yt_write.is_vision is False
+    assert res_yt_write.intent.action.target == "https://youtube.com"
+
+    # Dictating prose ("write an email...") must remain on Vision rather than misrouting.
+    res_prose = router.route("write an email to John saying I will be late")
+    assert res_prose.is_vision is True
+
+
+
+
+
+
+def test_filler_and_fragments_never_reach_vision(monkeypatch):
+    """'yeah', 'voice command', 'posting a posting a to time' each ran 10-77s of vision."""
+    from src import jev
+    from src.config import load_intents
+    from src.router.router import CommandRouter, NOT_A_COMMAND
+    r = CommandRouter(load_intents(), use_jev=True)
+    monkeypatch.setattr(jev, "choose", lambda *a, **k: (NOT_A_COMMAND, 0.9))
+    assert r.route("yeah").route == "ignored"
+    assert r.route("posting a posting a to time").route == "ignored"
+    assert r.route("mistakes and where").route == "ignored"  # chained: the yes/no check
+    monkeypatch.setattr(jev, "choose", lambda *a, **k: ("none", 0.95))
+    assert r.route("click the first video").is_vision
+
+
+def test_one_word_commands_are_not_mistaken_for_filler():
+    """Only filler is dropped: 'chrome' and 'quieter' are real commands Jev understands."""
+    from src.config import load_intents
+    from src.router.router import CommandRouter
+    r = CommandRouter(load_intents(), use_jev=False)
+    for word in ("chrome", "spotify", "quieter", "back", "next", "lock"):
+        assert r.route(word).route != "ignored", word
+    for word in ("yeah", "okay", "hmm"):
+        assert r.route(word).route == "ignored", word
+
+
+def test_a_bare_site_name_opens_without_jev(monkeypatch):
+    """'youtube.com' went to Jev and then vision (3-6 s) because the site rule needed a verb."""
+    from src import jev
+    from src.config import load_intents
+    from src.router.router import CommandRouter
+    monkeypatch.setattr(jev, "choose", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Jev called")))
+    r = CommandRouter(load_intents(), use_jev=True).route("youtube.com")
+    assert r.route == "slot" and r.intent.action.target == "https://youtube.com"
+    assert CommandRouter(load_intents(), use_jev=False).route("notepad.exe").route != "slot"

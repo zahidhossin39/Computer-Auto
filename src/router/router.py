@@ -9,6 +9,12 @@ from src.config import Intent, IntentAction
 
 # Maximum words allowed around a contained trigger for a containment match.
 MAX_EXTRA_WORDS = 2
+NOT_A_COMMAND = "not_a_command"
+# Single words that are never a command. Any other lone word still goes to Jev, which knows
+# "chrome" means open Chrome and "quieter" means volume down.
+FILLER_WORDS = frozenset(
+    "yeah yep yes no nope okay ok hmm hm um umm uh uhh sure right alright thanks cool nice wow".split())
+JEV_IGNORE_CONFIDENCE = 0.6  # dropping speech is cheap to undo (say it again); a vision run is not
 # Below this, a Jev intent guess is not trusted and the command goes to vision.
 JEV_MIN_CONFIDENCE = 0.8
 
@@ -23,7 +29,7 @@ SLOT_REMAINDER_WORDS = {
     "number", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
     "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th",
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-    "already", "opened", "work", "business", "search", "type", "write", "dictate",
+    "already", "opened", "work", "business", "search", "type", "write", "dictate", "tap",
 }
 
 
@@ -49,17 +55,29 @@ class CommandRouter:
         if "launch_notepad" in self._jev_options:
             self._jev_options["launch_notepad"] += "; text editor"
         self._jev_options["none"] = "Anything else: clicking, typing, choosing items on screen, multi-step tasks"
+        # Fragments like "yeah" or "voice command" went to vision and blocked the queue 10-77s.
+        self._jev_options[NOT_A_COMMAND] = (
+            "Not an instruction for the computer: a reply or filler word (yeah, okay, hmm), "
+            "talking to someone else, a cut-off fragment, or garbled speech")
 
     def _normalize(self, text: str) -> str:
         """Strip punctuation, collapse spaces, convert to lower case, and apply phonetic fixes."""
         cleaned = re.sub(r"[^\w\s]", "", text).lower()
         cleaned = re.sub(r"\b(?:new debt|new dep)\b", "new tab", cleaned)
+        cleaned = re.sub(
+            r"\b(close|open|new|next|previous|reopen|restore)\s+((?:this|the|a|an|current|last)\s+)?tap\b",
+            r"\1 \2tab",
+            cleaned,
+        )
         cleaned = re.sub(r"\b(?:not pet|not bad|note bad|not pad)\b", "notepad", cleaned)
         cleaned = re.sub(r"\b(?:minima's|minimas|minimise|minimised)\b", "minimize", cleaned)
         cleaned = re.sub(r"\b(?:cloud code|cloud)\b", "claude", cleaned)
+        cleaned = re.sub(r"\b(?:gminai|geminai|jemini)\b", "gemini", cleaned)
         cleaned = re.sub(r"\b(?:upset)\b", "website", cleaned)
         cleaned = re.sub(r"\b(?:g mail|gee mail|ji mail|jemail)\b", "gmail", cleaned)
         cleaned = re.sub(r"\b(?:pro file|profyle)\b", "profile", cleaned)
+        cleaned = re.sub(r"\b(?:pip|p)\s+profile\b", "fifth profile", cleaned)
+        cleaned = re.sub(r"\bfifth\s+five\b", "fifth profile", cleaned)
         cleaned = re.sub(r"\b(?:numba|nmbr)\b", "number", cleaned)
         # Drop articles so "open the browser" matches the "open browser" trigger
         return " ".join(w for w in cleaned.split() if w not in ("the", "a", "an"))
@@ -137,10 +155,16 @@ class CommandRouter:
                         route="keyword",
                     )
 
+        # "yeah", "okay": answered at once instead of costing a Jev call
+        if clean_text in FILLER_WORDS:
+            return RouteResult(is_vision=False, command=utterance.strip(), intent=None, route="ignored")
+
         # 4. Jev decision model: understands paraphrases and natural intent ("make it louder",
         #    "open my 5th gmail account", "bring back discord") and turns them into fast commands.
         if self.use_jev:
             jev_intent = self._jev_route(utterance.strip(), clean_text)
+            if jev_intent == NOT_A_COMMAND:
+                return RouteResult(is_vision=False, command=utterance.strip(), intent=None, route="ignored")
             if jev_intent is not None:
                 jev_route_label = "learned" if getattr(jev_intent, "category", "") == "learned" else "jev"
                 return RouteResult(
@@ -150,7 +174,19 @@ class CommandRouter:
                     route=jev_route_label,
                 )
 
-        # 5. Fallback to Tier 2 Vision Agent
+        # 5. Fallback to Tier 2 Vision Agent - unless it is clearly not a command. Chained
+        #    utterances skip the Jev router above, so ask the one cheap question here (~0.6s,
+        #    only on the path that would otherwise spend 10s+ on vision).
+        if self.use_jev and re.search(r"\b(?:and then|then|and)\b", clean_text):
+            picked = jev.choose(
+                {"spoken_command": utterance.strip()},
+                "Is this speech an instruction for the computer to do something? The text comes "
+                "from speech recognition and may be cut off or misheard.",
+                {"command": "Yes: a complete request to do something on the computer",
+                 NOT_A_COMMAND: self._jev_options[NOT_A_COMMAND]},
+            )
+            if picked and picked[0] == NOT_A_COMMAND and picked[1] >= JEV_IGNORE_CONFIDENCE:
+                return RouteResult(is_vision=False, command=utterance.strip(), intent=None, route="ignored")
         return RouteResult(
             is_vision=True,
             command=utterance.strip(),
@@ -224,6 +260,8 @@ class CommandRouter:
             "Answer none unless one action fully does what was asked.",
             options,
         )
+        if picked and picked[0] == NOT_A_COMMAND and picked[1] >= JEV_IGNORE_CONFIDENCE:
+            return NOT_A_COMMAND
         if not picked or picked[1] < JEV_MIN_CONFIDENCE:
             return None
 
@@ -278,7 +316,7 @@ class CommandRouter:
     def _match_chrome_profile_slot(self, clean: str) -> Optional[Intent]:
         """Match commands targeting a specific Chrome profile or numbered/named Gmail account."""
         m = re.match(
-            r"(?:in\s+(?:google\s+)?(?:chrome|browser)\s+)?(?:open|launch|start|run|switch to|switch back to|go to|focus|show|bring up|choose|select|pick|use|check)\s+(.+)$",
+            r"(?:in\s+(?:google\s+)?(?:chrome|browser)\s+)?(?:open|launch|start|run|switch to|switch back to|go to|focus|show|bring up|choose|select|pick|use|check|click|tap)\s+(.+)$",
             clean,
         )
         if not m:
@@ -373,12 +411,18 @@ class CommandRouter:
         m = re.match(r"(?:type|dictate)\s+(.+)", raw, re.I)
         if m:
             return _make("type_text", IntentAction("type_text", target=_dictation(m.group(1).strip())))
-        # A dotted word is a site ("youtube.com"), unless it is a file ("notepad.exe")
-        m = re.match(r"(?:go to|open|visit)\s+((?:https?://)?[\w-]+(?:\.[\w-]+)*\.([a-z]{2,12})(?:/\S*)?)$",
+        # A dotted word is a site ("youtube.com", "write youtube.com"), unless it is a file ("notepad.exe")
+        m = re.match(r"(?:(?:go to|open|visit|write|type)\s+)?((?:https?://)?[\w-]+(?:\.[\w-]+)*\.([a-z]{2,12})(?:/\S*)?)$",
                      raw.rstrip(". "), re.I)
         if m and m.group(2).lower() not in FILE_EXTENSIONS:
             url = m.group(1) if "://" in m.group(1) else "https://" + m.group(1)
             return _make("open_url", IntentAction("open_url", target=url))
+        # Direct site shortcuts like "click gmail", "click gemini", "right youtube", "write youtube"
+        m = re.match(r"(?:click|tap|write|right)\s+([a-z0-9][a-z0-9 ]*?)(?:\s+website|\s+site|\s+page)?$", clean)
+        if m:
+            site_key = re.sub(r"^(?:my|this|the)\s+", "", m.group(1).strip())
+            if site_key in SITES:
+                return _make("open_url", IntentAction("open_url", target=SITES[site_key]))
         m = re.match(r"(?:google|search google for|search web for|look up)\s+(.+)", clean)
         if m:
             url = "https://www.google.com/search?q=" + quote_plus(m.group(1))
@@ -521,6 +565,8 @@ SITES = {"youtube": "https://www.youtube.com", "gmail": "https://mail.google.com
          "netflix": "https://www.netflix.com", "facebook": "https://www.facebook.com",
          "linkedin": "https://www.linkedin.com", "twitter": "https://x.com", "x": "https://x.com",
          "wikipedia": "https://en.wikipedia.org", "chatgpt": "https://chatgpt.com",
+         "gemini": "https://gemini.google.com", "google gemini": "https://gemini.google.com",
+         "claude": "https://claude.ai",
          "maps": "https://maps.google.com", "google maps": "https://maps.google.com"}
 SITE_SEARCH = {"youtube": "https://www.youtube.com/results?search_query=",
                "amazon": "https://www.amazon.com/s?k=", "github": "https://github.com/search?q=",

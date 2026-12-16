@@ -8,7 +8,7 @@ Covers:
 import os
 import sys
 import time
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
@@ -28,7 +28,7 @@ def _make_daemon() -> ComputerAutoDaemon:
     daemon.recorder.sample_rate = 16000
     daemon.recorder.stop.return_value = np.empty(0, dtype=np.float32)
 
-    def _fake_start():
+    def _fake_start(*_a, **_k):
         daemon.recorder.is_recording = True
 
     def _fake_stop():
@@ -103,7 +103,7 @@ def test_mic_start_failure_reverts_listening_state():
     """If the mic fails to open, listening state reverts so next toggle works."""
     daemon = _make_daemon()
     # Simulate a failed mic open: start() leaves is_recording False
-    daemon.recorder.start.side_effect = lambda: None
+    daemon.recorder.start.side_effect = lambda *_a, **_k: None
     daemon.recorder.is_recording = False
     daemon.recorder.last_error = "Failed to open audio input"
 
@@ -817,3 +817,76 @@ def test_history_hook_called_and_never_raises(monkeypatch):
     fake_history.record_event.side_effect = RuntimeError("disk full")
     daemon.handle_command("volume down")
     daemon.executor.execute_system_action.assert_called_with("volume_step_down")
+
+
+def test_mic_listens_again_before_transcription_finishes():
+    """The mic stayed off through STT + routing, so the start of the next command was lost."""
+    daemon = _make_daemon()
+    daemon.continuous = True
+    order = []
+    daemon.recorder.start.side_effect = lambda *_a, **_k: order.append("rearm")
+    daemon.recognizer = MagicMock()
+    daemon.recognizer.is_ready = True
+    daemon.recognizer.transcribe.side_effect = lambda *a, **k: order.append("transcribe") or ""
+    daemon.recorder.stop.side_effect = lambda: np.ones(16000, dtype=np.float32) * 0.1
+    daemon._listening_active = False
+    daemon._transcribe_and_handle()
+    assert order[:2] == ["rearm", "transcribe"]
+
+
+def test_a_failed_auto_learned_replay_falls_back_to_vision():
+    """When the saved recipe no longer fits the screen, vision does the task and the recipe goes."""
+    from src import learned
+    cmd = learned.add_command(name="auto_open the thing", description="auto", triggers=["open the thing"],
+                              steps=[{"type": "click_element", "target": "Thing"}])
+    daemon = _make_daemon()
+    daemon.capture = MagicMock()
+    daemon.capture.grab_screen.return_value = (MagicMock(), 100, 100)
+    daemon.vision = MagicMock()
+    from src.vision.agent import VisionAction
+    daemon.vision.plan_action.return_value = VisionAction(action="done", explanation="ok")
+    with patch("src.learned.execute_click_element", return_value=False):
+        daemon.handle_command("open the thing")
+    assert daemon.vision.plan_action.called
+    assert not any(c["id"] == cmd["id"] for c in learned.list_commands(include_disabled=True))
+
+
+def test_turning_the_session_off_drops_the_silent_tail():
+    """Each 'off' used to transcribe the room noise and log 'could not recognize speech'."""
+    daemon = _make_daemon()
+    daemon.continuous = False
+    daemon.recognizer = MagicMock()
+    daemon.recorder.stop.side_effect = lambda: np.ones(14000, dtype=np.float32) * 0.018
+    daemon._transcribe_and_handle()
+    daemon.recognizer.transcribe.assert_not_called()
+
+
+def test_a_little_more_repeats_the_last_command():
+    """'a little more' after 'scroll down a little' ran 42 s of vision and failed."""
+    daemon = _make_daemon()
+    daemon.router = MagicMock(wraps=daemon.router)
+    daemon.handle_command("scroll down a little bit")
+    daemon.handle_command("a little more")
+    routed = [c.args[0] for c in daemon.router.route.call_args_list]
+    assert routed == ["scroll down a little bit", "scroll down a little bit"]
+
+
+def test_each_command_reaches_the_ui_receipt_with_its_cost():
+    """The receipt shows what was heard, what ran, how long and what that one command cost."""
+    from src import costs
+    daemon = _make_daemon()
+    daemon.ui = MagicMock()
+    daemon.executor = MagicMock()
+    real_run = daemon._run_intent
+
+    def run_and_bill(*a, **k):
+        costs.ledger.record("jev", 0.0007)  # a paid call made while this command ran
+        return real_run(*a, **k)
+
+    daemon._run_intent = run_and_bill
+    daemon.handle_command("open new tab")
+    daemon.handle_command("yeah")
+    sent = [c.args[0] for c in daemon.ui.command_done.call_args_list]
+    assert sent[0]["heard"] == "open new tab" and sent[0]["kind"] == "done"
+    assert abs(sent[0]["cost"] - 0.0007) < 1e-9 and sent[0]["did"] == "New tab"
+    assert sent[1]["kind"] == "ignored" and sent[1]["cost"] == 0

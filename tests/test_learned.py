@@ -237,3 +237,69 @@ def test_suggest_from_history_and_approval_flow():
     assert after.route == "learned"
     assert after.intent is not None
     assert after.intent.name == prop["name"]
+
+
+def test_vision_success_becomes_an_exact_replay_recipe():
+    """A new task learned from vision replays named elements, not guesses from explanations."""
+    from src import learned
+    actions = [
+        {"action": "click", "element": "File", "explanation": "open the menu"},
+        {"action": "type", "element": "Search", "text": "cats", "submit": True},
+        {"action": "hotkey", "keys": ["ctrl", "s"]},
+    ]
+    cmd = learned.learn_from_vision("open file menu and search cats", actions)
+    assert [s["type"] for s in cmd["steps"]] == ["click_element", "click_element", "type_text", "hotkey", "hotkey"]
+    assert cmd["steps"][0]["target"] == "File"
+    assert learned.learn_from_vision("open file menu and search cats", actions) is None  # no duplicates
+
+
+def test_runs_that_cannot_be_replayed_exactly_are_not_learned():
+    from src import learned
+    assert learned.learn_from_vision("scroll to the end", [{"action": "scroll", "direction": "down"}]) is None
+    assert learned.learn_from_vision("click that thing", [{"action": "click", "x": 5, "y": 5}]) is None
+    assert learned.learn_from_vision("yes", [{"action": "click", "element": "OK"}]) is None  # too short
+
+
+def test_click_element_prefers_exact_name_and_waits_for_it(monkeypatch):
+    """A button named 'Go' must not match 'Google Chrome'; a menu item may take a moment to draw."""
+    import pyautogui
+    from src import learned
+    from src.vision import uia
+    from src.vision.uia import Element
+    calls = {"n": 0}
+
+    def fake_list(hwnd, *a, **k):
+        calls["n"] += 1
+        found = [Element("Google Chrome", "Button", (0, 0, 10, 10))]
+        if calls["n"] >= 2:  # the target appears on the second look
+            found.append(Element("Go", "Button", (100, 100, 110, 110)))
+        return found
+
+    monkeypatch.setattr(uia, "list_elements", fake_list)
+    assert learned.execute_click_element("go", None, timeout=1.0)
+    pyautogui.click.assert_called_with(105, 105)
+
+
+def test_position_phrases_are_not_learned():
+    """'the second email' is a position; the recipe would store whichever email was there,
+    and replay it after new mail arrives (clicking the wrong row and reporting success)."""
+    from src import learned
+    click = [{"action": "click", "element": "Invoice from Bob"}]
+    for phrase in ("open the second email", "click the first video", "close this tab", "open the 3rd result"):
+        assert learned.learn_from_vision(phrase, click) is None, phrase
+    assert learned.learn_from_vision("open invoice from bob", click) is not None
+
+
+def test_runs_with_blind_typing_or_failed_steps_are_not_learned():
+    from src import learned
+    # vision clicked an unnamed spot before typing; replay would type into whatever has focus
+    assert learned.learn_from_vision("search youtube for cats",
+                                     [{"action": "type", "text": "cats", "x": 300, "y": 80, "element": ""}]) is None
+    # a step failed mid-run
+    assert learned.learn_from_vision("save the report",
+                                     [{"action": "click", "element": "Sign in", "ok": False},
+                                      {"action": "hotkey", "keys": ["ctrl", "s"], "ok": True}]) is None
+    # same run with every step working and named: learned
+    assert learned.learn_from_vision("save the report",
+                                     [{"action": "click", "element": "Report", "ok": True},
+                                      {"action": "hotkey", "keys": ["ctrl", "s"], "ok": True}]) is not None

@@ -30,7 +30,9 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from src.config import get_app_dir, load_config, load_settings
+import numpy as np
+
+from src.config import active_stt_cloud_model, get_app_dir, load_config, load_settings
 
 try:
     from dotenv import load_dotenv
@@ -39,7 +41,7 @@ try:
         load_dotenv(dotenv_path=env_file)
 except Exception:
     pass
-from src import apps
+from src import apps, costs, learned
 from src.audio.recorder import AudioRecorder
 from src.trigger.hotkey import GlobalHotkeyListener
 from src.stt.engine import SpeechRecognizer, download_parakeet_model
@@ -83,7 +85,10 @@ class ComputerAutoDaemon:
         "do it", "sure", "go ahead", "ok", "okay", "affirmative",
     }
     MAX_VISION_STEPS = 8  # ponytail: fixed cap per command, make configurable if tasks need more
-    REPEAT_WORDS = {"repeat", "repeat that", "again", "do that again", "do it again", "one more time"}
+    REPEAT_WORDS = {
+        "repeat", "repeat that", "again", "do that again", "do it again", "one more time", "once more",
+        "more", "a little more", "little more", "a bit more", "a little bit more", "some more", "keep going",
+    }
     CANCEL_WORDS = {
         "no", "nope", "cancel", "abort", "stop", "nevermind", "never mind", "dont", "don't",
     }
@@ -120,7 +125,7 @@ class ComputerAutoDaemon:
             model_dir = get_app_dir() / model_dir
         self.recognizer = SpeechRecognizer(
             model_dir=str(model_dir), mock_mode=mock_stt,
-            cloud_model=self.config.stt_cloud_model,
+            cloud_model=active_stt_cloud_model(self.config),
         )
         self.router = CommandRouter(intents=self.config.intents, use_jev=self.config.use_jev)
         threading.Thread(target=apps.load, daemon=True).start()  # "open <app>" index, ~1s
@@ -132,6 +137,7 @@ class ComputerAutoDaemon:
             api_key=self.config.vision_api_key or None, api_base=self.config.vision_api_base,
         )
         self.tts = VoiceFeedback()
+        self.recorder.is_muted = lambda: getattr(self.tts, "is_speaking", False) is True
         self._exec_lock = threading.Lock()
         self._queue_cond = threading.Condition(self._exec_lock)
         self._is_executing = False
@@ -153,6 +159,8 @@ class ComputerAutoDaemon:
 
         self.hotkey_listener = GlobalHotkeyListener(
             threshold_ms=self.config.double_tap_threshold_ms,
+            vk=getattr(self.config, "hotkey_vk", 0xA2),
+            taps=getattr(self.config, "hotkey_taps", 2),
             on_toggle=lambda _state: self.toggle_session(),
             on_panic=self.on_panic_key,
         )
@@ -323,6 +331,7 @@ class ComputerAutoDaemon:
         self.ui_log(f"[SESSION]: {'started' if self.continuous else 'ended'}")
         if self.continuous:
             self.play_sound(880, 100)
+            self.recorder._noise = None  # a new session re-measures the room once
         self.on_listening_toggle(self.continuous)
 
     on_ui_toggle_click = toggle_session
@@ -350,7 +359,10 @@ class ComputerAutoDaemon:
             )
             self.ui_log("[LISTENING]: Audio recording started...")
             self.recorder.on_silence = self._on_audio_silence_detected
-            self.recorder.start()
+            if _supports_kwarg(self.recorder.start, "keep_noise"):
+                self.recorder.start(keep_noise=self.continuous)
+            else:
+                self.recorder.start()
             if self.recorder.last_error:
                 print(f"[AUDIO WARNING]: {self.recorder.last_error}")
                 self.ui_log(f"[AUDIO WARNING]: {self.recorder.last_error}")
@@ -459,6 +471,11 @@ class ComputerAutoDaemon:
 
     def _transcribe_and_handle(self) -> None:
         samples = self.recorder.stop()
+        if self.continuous:
+            # Listen for the next command while this one is transcribed and run: the mic used
+            # to stay off until all of that finished, so the start of the next command was lost.
+            self.hotkey_listener.detector.is_listening = True
+            self.on_listening_toggle(True)
 
         if len(samples) == 0:
             err_msg = self.recorder.last_error or "Audio buffer empty (silence or device unready)"
@@ -466,6 +483,12 @@ class ComputerAutoDaemon:
             if not self._is_executing:
                 self.update_ui("ready", "Ready — No speech heard", err_msg[:45])
             self.ui_log(f"[AUDIO WARNING]: No audio captured -> {err_msg}")
+            return
+
+        if not self.continuous and float(np.max(np.abs(samples))) < 0.03:
+            # The session was just turned off and the mic only heard the room (peaks 0.016-0.022
+            # in real logs): nothing was said, so there is nothing to transcribe or warn about.
+            print("[SESSION]: ended, nothing more was said")
             return
 
         if not getattr(self.recognizer, "is_ready", True):
@@ -549,6 +572,7 @@ class ComputerAutoDaemon:
         error: Optional[str] = None,
     ) -> None:
         """Safely record an executed command to src.history without ever raising."""
+        self._emit_command_done(utterance, route, intent_name, actions, success, duration_ms, error)
         try:
             hist_mod = history
             if hist_mod is None:
@@ -563,6 +587,36 @@ class ComputerAutoDaemon:
                     duration_ms=max(0, int(duration_ms)),
                     error=error,
                 )
+        except Exception:
+            pass
+
+    def _emit_command_done(self, utterance, route, intent_name, actions, success, duration_ms, error=None,
+                           kind: Optional[str] = None) -> None:
+        """One line for the UI's receipt: what was heard, what was done, how long, what it cost."""
+        if not hasattr(self.ui, "command_done"):
+            return
+        try:
+            cost = max(0.0, costs.ledger.session_total() - getattr(self, "_cmd_cost_start", 0.0))
+            explanation = ""
+            for a in reversed(actions or []):
+                if isinstance(a, dict) and a.get("explanation"):
+                    explanation = str(a["explanation"])
+                    break
+            if kind is None:
+                if getattr(self, "_cmd_learned", False):
+                    kind = "learned"
+                elif route == "learned":
+                    kind = "shortcut"
+                else:
+                    kind = "done" if success else "failed"
+            did = explanation if route == "vision" and explanation else (
+                (intent_name or "").replace("auto_", "").replace("_", " ").replace(",", ", ").strip().capitalize()
+            )
+            self.ui.command_done({
+                "heard": utterance, "did": did or ("Done" if success else "Didn't work"),
+                "route": route, "intent": intent_name, "success": bool(success), "kind": kind,
+                "ms": max(0, int(duration_ms)), "cost": round(cost, 8), "error": error or "",
+            })
         except Exception:
             pass
 
@@ -664,21 +718,9 @@ class ComputerAutoDaemon:
                 except Exception:
                     pass
                 if not clicked:
-                    try:
-                        from src.vision import uia
-                        import pyautogui
-                        hwnd = self.executor._get_active_window() or 0
-                        needle = str(act_target or act_cmd or "").strip().lower()
-                        for el in uia.list_elements(hwnd):
-                            if needle and needle in (el.name or "").lower():
-                                pyautogui.click(*el.center)
-                                clicked = True
-                                break
-                    except Exception:
-                        clicked = False
-                if not clicked:
                     overall_ok = False
                     err_msg = f"Element '{act_target or act_cmd}' not found"
+                    break  # later steps would type or click into the wrong place
             elif act_type in (
                 "hotkey", "open_app", "type_text", "type_in_window", "search_in_browser", "open_url",
                 "focus_window", "close_window", "minimize_window", "maximize_window", "restore_window",
@@ -959,6 +1001,8 @@ class ComputerAutoDaemon:
                 "submit": bool(getattr(action, "submit", False)),
                 "direction": getattr(action, "direction", "down"),
                 "explanation": action.explanation,
+                "element": getattr(action, "element", ""),
+                "ok": bool(ok),
             })
             seen.add(sig)
             if ok and action.final:
@@ -1164,6 +1208,8 @@ class ComputerAutoDaemon:
         Returns True if execution parked on a guardrail confirmation prompt, False otherwise.
         """
         start_t = time.monotonic()
+        self._cmd_cost_start = costs.ledger.session_total()
+        self._cmd_learned = False
         pending_vision_ctx = None
 
         # Resolve any pending guardrail confirmation first
@@ -1223,6 +1269,11 @@ class ComputerAutoDaemon:
 
         route = self.router.route(utterance)
         if not route.is_vision and route.intent is None:
+            if route.route == "ignored":
+                print(f"[IGNORED]: \"{utterance}\" is not a command")
+                self.ui_log(f"[IGNORED]: \"{utterance}\" doesn't sound like a command")
+                self._emit_command_done(utterance, "ignored", None, [], True,
+                                        int(round((time.monotonic() - start_t) * 1000)), kind="ignored")
             self.update_ui("ready", "Ready — No command heard", "")
             return False
 
@@ -1242,6 +1293,14 @@ class ComputerAutoDaemon:
             if not completed:
                 return True
             recorded_actions.extend(step_actions)
+            if not step_ok and len(steps) == 1 and learned.is_auto_learned(r.intent):
+                # A recipe learned from an earlier vision run no longer fits the screen: forget
+                # it and let vision do the task (a success re-learns the current way).
+                print(f"[LEARNED]: '{r.intent.name}' failed ({step_err}); using vision instead")
+                self.ui_log(f"[LEARNED]: Saved shortcut no longer fits; asking vision")
+                learned.delete_command(getattr(r.intent, "learned_id", "") or "")
+                steps, rest = [], utterance
+                break
             if not step_ok:
                 overall_ok = False
                 if error_msg is None:
@@ -1261,6 +1320,14 @@ class ComputerAutoDaemon:
                 overall_ok = False
                 if error_msg is None:
                     error_msg = vision_res.get("error")
+            elif not steps:
+                # The whole command was a vision task and it worked: remember how, so the next
+                # time this is said it runs as a learned command in well under a second.
+                saved = learned.learn_from_vision(orig_utterance, vision_res.get("actions", []))
+                if saved:
+                    self._cmd_learned = True
+                    print(f"[LEARNED]: \"{orig_utterance}\" -> {len(saved['steps'])} steps, instant next time")
+                    self.ui_log(f"[LEARNED]: Next time \"{orig_utterance}\" runs instantly")
             route_name = "vision"
             intent_name = None
         else:
