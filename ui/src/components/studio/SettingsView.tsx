@@ -695,7 +695,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Updates */}
           <Card className="p-5">
-            <CardTitle title="Updates" hint={<>You have version <span className="font-mono font-bold">{settings.app_version || "2.5.1"}</span>.</>} />
+            <CardTitle title="Updates" hint={<>You have version <span className="font-mono font-bold">{settings.app_version || "2.6.0"}</span>.</>} />
             <div className="flex items-center gap-3 mt-3 flex-wrap">
               {updateStatus.status === "available" || updateStatus.status === "downloading" ? (
                 <Button tone="ink" onClick={onInstallUpdate} disabled={updateStatus.status === "downloading"}>

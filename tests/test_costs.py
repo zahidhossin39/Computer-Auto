@@ -99,3 +99,10 @@ def test_bridge_sends_costs_at_start_and_after_each_paid_call():
     cost_events = [e for e in events if e.get("event") == "costs"]
     assert len(cost_events) >= 2
     assert abs(cost_events[-1]["data"]["today"] - 0.002) < 1e-9
+
+
+def test_default_path_uses_appdata_when_env_unset(monkeypatch):
+    from src.config import get_appdata_dir
+
+    monkeypatch.delenv("COMPUTER_AUTO_COSTS_PATH", raising=False)
+    assert costs._default_path() == get_appdata_dir() / "costs.jsonl"

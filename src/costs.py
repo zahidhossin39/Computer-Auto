@@ -23,8 +23,8 @@ def _default_path() -> Path:
     override = os.environ.get("COMPUTER_AUTO_COSTS_PATH")
     if override:
         return Path(override)
-    from src.config import get_app_dir
-    return get_app_dir() / "costs.jsonl"
+    from src.config import get_appdata_dir
+    return get_appdata_dir() / "costs.jsonl"
 
 
 def cost_from_usage(usage: Any) -> float:
@@ -60,6 +60,19 @@ class CostLedger:
         path = self.path
         if self._loaded_from == path:
             return
+        if (
+            self._path_override is None
+            and not os.environ.get("COMPUTER_AUTO_COSTS_PATH")
+            and not path.exists()
+        ):
+            from src.config import get_app_dir
+            legacy = get_app_dir() / "costs.jsonl"
+            if legacy != path and legacy.is_file():
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(legacy.read_text(encoding="utf-8"), encoding="utf-8")
+                except OSError:
+                    pass
         self._days = {}
         if path.exists():
             with open(path, encoding="utf-8") as f:

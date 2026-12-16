@@ -51,6 +51,7 @@ logs/
 
 # User settings (contains API key)
 settings.json
+costs.jsonl
 @AutomationLog.txt
 
 # Release & Packaging Artifacts

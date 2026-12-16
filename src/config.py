@@ -39,7 +39,7 @@ def get_appdata_dir() -> Path:
 
 def _upgrade_model_id(model_id: Any) -> str:
     """Upgrade deprecated model slugs to their current replacement."""
-    slug = str(model_id or "").strip()
+    slug = str(model_id or "").strip().lstrip("~")
     return DEPRECATED_MODEL_MAP.get(slug, slug)
 
 

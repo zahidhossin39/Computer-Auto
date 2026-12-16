@@ -95,7 +95,7 @@ export function App() {
     overlay_enabled: true,
     has_api_key: false,
     has_local_model: false,
-    app_version: "2.5.1",
+    app_version: "2.6.0",
   });
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgress>({ active: false, done: 0, total: 0, stage: "" });
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ status: "idle" });

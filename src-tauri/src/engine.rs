@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-pub const APP_VERSION: &str = "2.5.1";
+pub const APP_VERSION: &str = "2.6.0";
 pub const CREATE_NO_WINDOW: u32 = 0x08000000;
 const DEPRECATED_MODEL: &str = "google/gemini-3.1-flash-lite";
 const DEFAULT_MODEL: &str = "google/gemini-2.5-flash";
@@ -85,6 +85,10 @@ impl Default for AppSettings {
 
 impl AppSettings {
     pub fn migrate(&mut self) {
+        let cleaned_vision = self.vision_model.trim().trim_start_matches('~').to_string();
+        if cleaned_vision != self.vision_model {
+            self.vision_model = cleaned_vision;
+        }
         if self.vision_model.trim().is_empty() || self.vision_model == DEPRECATED_MODEL {
             self.vision_model = DEFAULT_MODEL.to_string();
         }
